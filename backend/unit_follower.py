@@ -75,6 +75,8 @@ thread, for this module's own test suite and any other synchronous caller.
 from __future__ import annotations
 
 import logging
+import json
+import re
 import time
 
 from . import config, proc_tree, systemd_units, task_registry
@@ -152,6 +154,49 @@ def _outcome_for(props: dict) -> tuple[str, str]:
         # it ended is more informative than the numeric status.
         return "failed", f"unit stopped: {result}"
     return "failed", f"exited {status}"
+
+
+_INVOCATION_RE = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
+
+
+def _marker_for(invocation: str) -> dict | None:
+    """The exit record bin/unit-exit-marker wrote for THIS invocation, or None.
+    Keyed by InvocationID, which systemd regenerates on every start, so a
+    re-run of a deterministic unit name can never read the previous run's
+    record. Anything unreadable or mismatched is no evidence, never an error."""
+    if not _INVOCATION_RE.match(invocation or ""):
+        return None
+    try:
+        data = json.loads((config.UNIT_EXIT_DIR / f"{invocation}.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("invocation") != invocation:
+        return None
+    return data
+
+
+def _outcome_from_marker(marker: dict) -> tuple[str, str] | None:
+    """(state, detail) from an exit marker, or None when it carries no
+    evidence. SERVICE_RESULT/EXIT_CODE/EXIT_STATUS are systemd's own words
+    from the stop path, the same knowledge `_outcome_for` reads from live
+    properties, only captured before garbage collection."""
+    result = (marker.get("result") or "").strip()
+    code = (marker.get("exit_code") or "").strip()
+    status = (marker.get("exit_status") or "").strip()
+    if not result and not code:
+        return None
+    if result == "success" and code in ("exited", ""):
+        if _int(status, 0) == 0:
+            return "done", ""
+        return "failed", f"exited {_int(status, 0)}"
+    if result == "success":
+        # Killed by a signal but systemd counts it a clean stop: that is what
+        # `systemctl stop` looks like. Somebody ended it; we do not know
+        # whether the work was finished.
+        return "interrupted", f"stopped by signal {status or code}"
+    if result == "exit-code":
+        return "failed", f"exited {_int(status, 0)}"
+    return "failed", f"unit stopped: {result}"
 
 
 def _strip_service(unit_id: str) -> str:
@@ -426,6 +471,13 @@ def apply(collected: dict | None, now: float) -> int:
             # deterministic name -- either way, not evidence about THIS
             # invocation's fate.
             outcome, detail = "interrupted", "unit is gone; outcome unknown"
+        if outcome == "interrupted" and detail in ("outcome unknown",
+                                                   "unit is gone; outcome unknown"):
+            # systemd kept nothing, but the stop path wrote its own record.
+            marker = _marker_for(invocation)
+            recovered = _outcome_from_marker(marker) if marker else None
+            if recovered:
+                outcome, detail = recovered
         # Read the record before writing, the same guard observer.py's own
         # closing loop applies and for the same reason (see its module
         # comment: an unconditional write is "the lie in the other

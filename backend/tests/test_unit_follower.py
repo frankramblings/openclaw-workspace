@@ -1,10 +1,13 @@
+import json
+
 import pytest
 
 from backend import config, proc_tree, task_registry, unit_follower
 
 
 @pytest.fixture(autouse=True)
-def clean(monkeypatch):
+def clean(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "UNIT_EXIT_DIR", tmp_path / "unit-exits")
     task_registry.reset_for_tests()
     unit_follower.reset_for_tests()
     monkeypatch.setattr(config, "OBSERVE_THRESHOLD_S", 6)
@@ -742,3 +745,72 @@ def test_a_child_units_only_change_still_writes(monkeypatch):
     (row,) = task_registry.list_tasks()
     assert row["extra"]["subtree"] == [4242, 5001]
     assert row["extra"]["child_units"] == sorted([UPLOADBAR["Id"], BLOGGERBAR["Id"]])
+
+
+def _marker(tmp_path, invocation="abc123", **fields):
+    d = tmp_path / "unit-exits"
+    d.mkdir(exist_ok=True)
+    rec = {"unit": JOB["Id"], "invocation": invocation, "result": "success",
+           "exit_code": "exited", "exit_status": "0", "ts": 1}
+    rec.update(fields)
+    (d / f"{invocation}.json").write_text(json.dumps(rec))
+
+
+def _vanish(monkeypatch):
+    _units(monkeypatch, {JOB["Id"]: JOB})
+    unit_follower.follow_once(now=1000.0)
+    unit_follower.follow_once(now=1007.0)
+    _units(monkeypatch, {})
+    unit_follower.follow_once(now=1010.0)
+    (row,) = task_registry.list_tasks()
+    return row
+
+
+def test_a_collected_unit_that_exited_clean_is_done_via_its_marker(monkeypatch, tmp_path):
+    _marker(tmp_path)
+    assert _vanish(monkeypatch)["state"] == "done"
+
+
+def test_a_collected_unit_that_failed_is_failed_via_its_marker(monkeypatch, tmp_path):
+    _marker(tmp_path, result="exit-code", exit_status="3")
+    row = _vanish(monkeypatch)
+    assert row["state"] == "failed"
+    assert "3" in row["detail"]
+
+
+def test_a_signal_stop_is_interrupted_and_says_so(monkeypatch, tmp_path):
+    _marker(tmp_path, exit_code="killed", exit_status="TERM")
+    row = _vanish(monkeypatch)
+    assert row["state"] == "interrupted"
+    assert "TERM" in row["detail"]
+
+
+def test_a_timeout_result_is_failed_with_systemds_word(monkeypatch, tmp_path):
+    _marker(tmp_path, result="timeout", exit_code="killed", exit_status="KILL")
+    row = _vanish(monkeypatch)
+    assert row["state"] == "failed"
+    assert "timeout" in row["detail"]
+
+
+def test_a_marker_for_another_invocation_is_not_evidence(monkeypatch, tmp_path):
+    _marker(tmp_path, invocation="old999")
+    row = _vanish(monkeypatch)
+    assert row["state"] == "interrupted"
+    assert "outcome unknown" in row["detail"]
+
+
+def test_a_marker_whose_body_names_another_invocation_is_ignored(monkeypatch, tmp_path):
+    _marker(tmp_path, invocation="abc123")
+    f = tmp_path / "unit-exits" / "abc123.json"
+    f.write_text(json.dumps({"invocation": "someone-else", "result": "success",
+                             "exit_code": "exited", "exit_status": "0"}))
+    assert _vanish(monkeypatch)["state"] == "interrupted"
+
+
+def test_an_empty_or_garbage_marker_is_no_evidence(monkeypatch, tmp_path):
+    _marker(tmp_path, result="", exit_code="", exit_status="")
+    assert _vanish(monkeypatch)["state"] == "interrupted"
+    unit_follower.reset_for_tests()
+    task_registry.reset_for_tests()
+    (tmp_path / "unit-exits" / "abc123.json").write_text("{not json")
+    assert _vanish(monkeypatch)["state"] == "interrupted"

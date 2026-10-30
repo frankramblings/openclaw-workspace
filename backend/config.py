@@ -286,6 +286,13 @@ UNIT_FOLLOWER_ENABLED = os.environ.get("WORKSPACE_UNIT_FOLLOWER", "1") not in ("
 # Slower than the /proc walk on purpose: each pass forks systemctl twice
 # (one list-units, one batched show), where the descendant scan forks nothing.
 UNIT_POLL_S = _env_int("WORKSPACE_UNIT_POLL_S", 5)
+# Where bin/unit-exit-marker (ExecStopPost, installed for every transient user
+# unit by ~/.config/systemd/user/service.d/10-exit-marker.conf) records how a
+# unit ended, keyed by InvocationID. systemd garbage-collects a transient unit
+# on exit and takes Result/ExecMainStatus with it, so without these files every
+# SUCCESSFUL job reads "interrupted / outcome unknown".
+UNIT_EXIT_DIR = Path(os.environ.get("WORKSPACE_UNIT_EXIT_DIR")
+                     or os.path.expanduser("~/.local/state/unit-exits"))
 # Chat auto-titles run on a cheap model so they never race the user's real
 # turn through codex on the big one. NOT openai/* (and NOT gemini/*): those
 # stream only the first token then [DONE] through this gateway, so every new

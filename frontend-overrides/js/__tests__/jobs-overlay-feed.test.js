@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { overlayJobs, jobHtml } from '../redesign/live/jobs.js';
+import { overlayJobs, jobHtml, detachedJob, LONG_LIVED_MS } from '../redesign/live/jobs.js';
 
 const rec = (over = {}) => ({
   id: 'job:r566', kind: 'job', source: 'job', label: 'render 566',
@@ -60,4 +60,66 @@ test('the interrupted overlay row renders neutral, honest copy', () => {
 
 test('non-job sources are excluded', () => {
   assert.deepEqual(overlayJobs([rec({ source: 'taskfile' })]), []);
+});
+
+
+// Detached rows (observed processes, systemd units, bin/task files) used to be
+// dropped by the overlay (source !== 'job') and, having no session, by the
+// in-chat dock as well, so they were shown nowhere.
+const NOW = 1_800_000_000_000;
+const obs = (over = {}) => ({
+  id: 'observed:unit:abc', kind: 'observed', source: 'observed',
+  label: '/usr/bin/bash -lc "cat a b | claude -p"', session_key: null,
+  state: 'running', pct: null, eta: null, detail: '', error: '',
+  created: NOW - 5 * 60_000, updated: NOW,
+  extra: { unit: 'ew-macbar.service', subtree: [1] }, ...over,
+});
+
+test('an observed unit row is listed, labelled by its unit name', () => {
+  const [j] = overlayJobs([obs()]);
+  assert.equal(j.label, 'ew-macbar');
+  assert.equal(j.status, 'running');
+  assert.equal(j.id, 'observed:unit:abc');
+});
+
+test('an observed non-unit row falls back to a trimmed command', () => {
+  const j = detachedJob(obs({ extra: {} }), NOW);
+  assert.match(j.label, /^cat a b/);
+});
+
+test('a bin/task file row keeps its label and kind', () => {
+  const j = detachedJob({
+    id: 'taskfile:bwg-1', source: 'taskfile', label: 'BwG render 571',
+    state: 'running', pct: 40, detail: 'encode', error: '', created: NOW - 1000,
+    updated: NOW, extra: { native: { kind: 'render' } },
+  }, NOW);
+  assert.equal(j.label, 'BwG render 571');
+  assert.equal(j.kind, 'render');
+  assert.equal(j.pct, 40);
+});
+
+test('a long-lived running row (VM, daemon) is hidden, a terminal one is not', () => {
+  const old = NOW - LONG_LIVED_MS - 1;
+  assert.equal(detachedJob(obs({ created: old }), NOW), null);
+  assert.equal(detachedJob(obs({ created: old, state: 'stalled' }), NOW), null);
+  assert.ok(detachedJob(obs({ created: old, state: 'done' }), NOW));
+});
+
+test('detached done/failed/interrupted map to their own statuses', () => {
+  assert.equal(detachedJob(obs({ state: 'done' }), NOW).status, 'done');
+  const f = detachedJob(obs({ state: 'failed', error: 'exited 3' }), NOW);
+  assert.equal(f.status, 'failed');
+  assert.equal(f.error, 'exited 3');
+  assert.equal(detachedJob(obs({ state: 'interrupted' }), NOW).status, 'interrupted');
+});
+
+test('a stalled detached row reports how long it has been quiet', () => {
+  const j = detachedJob(obs({ state: 'stalled', updated: NOW - 90_000 }), NOW);
+  assert.equal(j.status, 'running');
+  assert.ok(j.stalled >= 89 && j.stalled <= 91);
+});
+
+test('detached rows render through jobHtml without throwing', () => {
+  const html = jobHtml(detachedJob(obs(), NOW), false);
+  assert.match(html, /ew-macbar/);
 });

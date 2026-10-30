@@ -352,10 +352,55 @@ function render() {
 // ---- feed -------------------------------------------------------------
 
 // Registry records → the native job array render() was built against.
+// Rows that are NOT bin/job records: observed processes, systemd units and
+// bin/task files. The in-chat dock only shows rows whose session matches the
+// open thread and only if it saw them running, so a detached job (no session,
+// the normal case for systemd-run) or one finished while another thread was
+// open had no surface at all. This overlay is the one global, thread-proof
+// surface, so it carries them.
+//
+// A running row older than this is infrastructure (a VM, a daemon), not a job
+// somebody is waiting on; listing it would bury the real ones. Terminal rows
+// are never aged out here: the feed's own budget owns their lifetime.
+export const LONG_LIVED_MS = 24 * 3600 * 1000;
+
+function unitName(unit) {
+  return String(unit || '').replace(/\.service$/, '');
+}
+
+export function detachedJob(rec, nowMs = Date.now()) {
+  const live = rec.state === 'running' || rec.state === 'stalled';
+  if (live && rec.created && nowMs - rec.created > LONG_LIVED_MS) return null;
+  const extra = rec.extra || {};
+  const native = extra.native || {};
+  let label = String(rec.label || native.label || '');
+  if (rec.source === 'observed') {
+    label = extra.unit ? unitName(extra.unit)
+      : label.replace(/^\S*bash -lc\s+/, '').replace(/^["']|["']$/g, '').replace(/\s+/g, ' ');
+  }
+  label = label.slice(0, 70) || String(rec.id);
+  const j = {
+    id: rec.id, label, kind: native.kind || 'generic',
+    pct: rec.pct != null ? rec.pct : null, eta: rec.eta,
+    detail: rec.detail || '', error: rec.error || '',
+  };
+  if (rec.state === 'stalled') {
+    j.status = 'running';
+    j.stalled = Math.max(1, Math.round((nowMs - (rec.updated || nowMs)) / 1000));
+  } else if (rec.state === 'interrupted') j.status = 'interrupted';
+  else j.status = rec.state === 'done' ? 'done' : rec.state === 'failed' ? 'failed' : 'running';
+  return j;
+}
+
 export function overlayJobs(records) {
   const out = [];
   for (const rec of (records || [])) {
-    if (!rec || rec.source !== 'job') continue;
+    if (!rec) continue;
+    if (rec.source !== 'job') {
+      const d = detachedJob(rec);
+      if (d) out.push(d);
+      continue;
+    }
     const native = (rec.extra && rec.extra.native) || null;
     if (!native || !native.id) continue;
     const j = { ...native };

@@ -121,7 +121,10 @@ export function nextBackoff(ms) {
 // finishes while the PWA is backgrounded used to be pruned 60s later against
 // the server's `updated` stamp — so it was gone before the screen came back
 // on. The budget only starts once the row has actually been on screen.
-export const TERMINAL_FOREGROUND_MS = 60_000;
+// 5 minutes, up from 60s: a minute was shorter than the time it takes to look
+// up from another app, so finished (and especially failed) rows were gone
+// before anyone saw them. The server retains terminal records 15 minutes.
+export const TERMINAL_FOREGROUND_MS = 300_000;
 const TERMINAL = new Set(['done', 'failed', 'interrupted']);
 
 export function markSeen(map, fgMs, visible) {

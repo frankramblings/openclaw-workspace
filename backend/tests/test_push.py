@@ -202,6 +202,54 @@ class TestSend:
             assert result.get("sent") == 0
             assert "not supported" in result.get("reason", "").lower()
 
+    @pytest.mark.asyncio
+    async def test_send_delivers_to_a_real_endpoint(self, mock_data_dir):
+        """send() really POSTs an encrypted, VAPID-signed push.
+
+        Drives the installed pywebpush against a loopback sink instead of a
+        mock: a mocked webpush hid a call that passed the endpoint string and a
+        vapid_public_key kwarg, both of which the real function rejects."""
+        import base64
+        import http.server
+        import os
+        import threading
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        got = []
+
+        class Sink(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                n = int(self.headers.get("content-length") or 0)
+                self.rfile.read(n)
+                got.append((self.path, n, self.headers.get("content-encoding"),
+                            self.headers.get("authorization") or ""))
+                self.send_response(201)
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Sink)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            pub = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(
+                serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+            b64 = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()  # noqa: E731
+            push.add_subscription({
+                "endpoint": f"http://127.0.0.1:{srv.server_address[1]}/push/sink",
+                "keys": {"p256dh": b64(pub), "auth": b64(os.urandom(16))},
+            })
+            result = await push.send({"title": "hello", "body": "world"})
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        assert result == {"sent": 1, "pruned": 0}
+        assert len(got) == 1
+        path, size, encoding, auth = got[0]
+        assert path == "/push/sink" and size > 0 and encoding == "aes128gcm"
+        assert auth.startswith("vapid ")
+
 
 class TestCorruptionRecovery:
     """Test handling of corrupt/missing JSON files."""

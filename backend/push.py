@@ -211,14 +211,19 @@ async def send(payload: dict) -> dict:
                 except Exception:
                     return None
 
-                # Send via webpush
+                # Send via webpush. It takes the whole subscription object
+                # (endpoint + keys), not the endpoint string, and has no
+                # vapid_public_key parameter. A PEM string is not accepted as
+                # vapid_private_key either (a str is read as a file path or
+                # raw base64), so hand it a loaded Vapid key.
+                from py_vapid import Vapid
                 payload_json = json.dumps(payload)
                 pywebpush.webpush(
-                    sub["endpoint"],
-                    payload_json.encode("utf-8"),
-                    vapid_private_key=private_pem,
-                    vapid_public_key=public_b64,
-                    vapid_claims={"sub": "mailto:frank@localhost"}
+                    sub,
+                    payload_json,
+                    vapid_private_key=Vapid.from_pem(private_pem.encode("utf-8")),
+                    vapid_claims={"sub": "mailto:frank@localhost"},
+                    timeout=15,
                 )
                 # webpush raises on failure, so if we reach here it succeeded
                 return True
@@ -227,6 +232,10 @@ async def send(payload: dict) -> dict:
                 err_str = str(e).lower()
                 if "404" in err_str or "410" in err_str:
                     return False  # prune
+                # WARNING, not debug: at debug a sender that could never
+                # deliver stayed invisible. Type only; the message can carry
+                # the endpoint URL, which is a bearer secret.
+                _log.warning("webpush failed: %s", type(e).__name__)
                 _log.debug("webpush to %s failed: %s", sub.get("endpoint", "?"), e)
                 return None  # skip (don't prune, assume transient)
 

@@ -86,9 +86,14 @@ def _trim_history(data: dict) -> None:
     """Keep every pending item plus the newest HISTORY_CAP decided items."""
     items = data.get("proposals", [])
     pending = [p for p in items if p.get("status") == PENDING]
-    decided = [p for p in items if p.get("status") != PENDING]
+    # reversed() first: the sort is stable, so same-millisecond decisions keep
+    # the later-filed item ahead instead of falling back to oldest-first.
+    decided = [p for p in reversed(items) if p.get("status") != PENDING]
     decided.sort(key=lambda p: p.get("updated_ms", 0), reverse=True)
-    data["proposals"] = pending + decided[:HISTORY_CAP]
+    keep = {id(p) for p in pending} | {id(p) for p in decided[:HISTORY_CAP]}
+    # Filter in place of a rebuild so the file stays in filing order, which is
+    # what the tie-break above (and in list_items) relies on.
+    data["proposals"] = [p for p in items if id(p) in keep]
 
 
 def _find(data: dict, pid: str) -> dict | None:
@@ -289,10 +294,10 @@ def list_items(status: str = "pending") -> list[dict]:
             _save(data)
         items = data["proposals"]
     if status == "history":
-        out = [p for p in items if p.get("status") != PENDING]
+        out = [p for p in reversed(items) if p.get("status") != PENDING]
         out.sort(key=lambda p: p.get("updated_ms", 0), reverse=True)
     else:
-        out = [p for p in items if p.get("status") == PENDING]
+        out = [p for p in reversed(items) if p.get("status") == PENDING]
         out.sort(key=lambda p: p.get("created_ms", 0), reverse=True)
     return [dict(p) for p in out]
 

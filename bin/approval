@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""File a proposed action in the Approval Inbox and learn the outcome.
+
+    approval propose --title T --summary S [--kind K] [--risk R]
+                     [--draft-text FILE|-] [--to X] [--subject Y]
+                     [--expires-hours N] [--handler H] [--source NAME]
+        prints the proposal id, then a tappable inbox URL on a second line
+    approval status <id>            prints the status word
+    approval wait <id> [--timeout S]  polls until decided (default 600s)
+    approval list [--pending]       pending items (default) or full history
+
+Exit codes for status/wait: 0 approved (or executed), 10 pending,
+11 rejected, 12 expired, 13 failed. 2 = usage or backend error.
+
+The inbox gates the caller: once `approved`, perform the action yourself,
+using `edited_draft` (printed by `status --json`) when Frank edited it.
+
+Env: APPROVAL_URL (default http://127.0.0.1:8800),
+     APPROVAL_INBOX_URL (tailnet PWA origin; default is this box's
+       Tailscale Serve front for :8800, never localhost),
+     APPROVAL_TOKEN or FOLLOWUP_TOKEN or WORKSPACE_AUTH_TOKEN
+       (sent as X-Workspace-Token), APPROVAL_SOURCE (default label).
+"""
+import argparse
+import getpass
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+EXIT = {"approved": 0, "executed": 0, "pending": 10, "rejected": 11,
+        "expired": 12, "failed": 13}
+POLL_S = 3
+# Same convention as bin/share: a hardcoded tailnet origin, overridable by env.
+# `tailscale serve status` maps this port to the workspace on 127.0.0.1:8800.
+DEFAULT_INBOX_URL = "https://naboo.bicolor-triceratops.ts.net:8443"
+
+
+def _token():
+    return (os.environ.get("APPROVAL_TOKEN") or os.environ.get("FOLLOWUP_TOKEN")
+            or os.environ.get("WORKSPACE_AUTH_TOKEN") or "")
+
+
+def call(base, method, path, body=None, timeout=15):
+    """JSON request. Returns (status_code, parsed_json_or_None)."""
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(base + path, data=data, method=method)
+    req.add_header("Content-Type", "application/json")
+    tok = _token()
+    if tok:
+        req.add_header("X-Workspace-Token", tok)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode() or "null"
+            return resp.status, json.loads(raw)
+    except urllib.error.HTTPError as exc:
+        try:
+            return exc.code, json.loads(exc.read().decode() or "null")
+        except ValueError:
+            return exc.code, None
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        print(f"approval: backend unreachable at {base}: {exc}", file=sys.stderr)
+        return 0, None
+
+
+def inbox_url():
+    return os.environ.get("APPROVAL_INBOX_URL", DEFAULT_INBOX_URL).rstrip("/") + "/#approvals"
+
+
+def read_draft_text(spec):
+    if spec is None:
+        return None
+    if spec == "-":
+        return sys.stdin.read()
+    with open(spec, encoding="utf-8") as f:
+        return f.read()
+
+
+def cmd_propose(args):
+    draft = {}
+    text = read_draft_text(args.draft_text)
+    if text is not None:
+        draft["text"] = text.rstrip("\n")
+    if args.to:
+        draft["to"] = args.to
+    if args.subject:
+        draft["subject"] = args.subject
+    body = {
+        "title": args.title, "summary": args.summary, "kind": args.kind,
+        "risk": args.risk, "source": args.source, "handler": args.handler,
+        "expires_hours": args.expires_hours,
+    }
+    if draft:
+        body["draft"] = draft
+    if args.handler == "signal_send" and args.to:
+        body["handler_args"] = {"to": args.to}
+    if args.session_key:
+        body["session_key"] = args.session_key
+    code, res = call(args.url, "POST", "/api/approvals", body)
+    if code != 200 or not isinstance(res, dict) or not res.get("id"):
+        err = (res or {}).get("error") if isinstance(res, dict) else None
+        print(f"approval: propose failed ({code}): {err or 'no response'}", file=sys.stderr)
+        return 2
+    print(res["id"])
+    print(inbox_url())
+    return 0
+
+
+def fetch(args, pid):
+    code, res = call(args.url, "GET", f"/api/approvals/{pid}")
+    if code == 404:
+        print(f"approval: no such proposal {pid}", file=sys.stderr)
+        return None
+    if code != 200 or not isinstance(res, dict):
+        print(f"approval: status failed ({code})", file=sys.stderr)
+        return None
+    return res
+
+
+def report(rec, as_json):
+    status = rec.get("status", "unknown")
+    if as_json:
+        print(json.dumps(rec, indent=2, ensure_ascii=False))
+    else:
+        line = status
+        note = (rec.get("decision") or {}).get("note")
+        if note:
+            line += f"  note: {note}"
+        if rec.get("edited_draft"):
+            line += "  (draft edited; use --json to read edited_draft)"
+        if rec.get("result"):
+            line += f"  result: {rec['result']}"
+        print(line)
+    return EXIT.get(status, 2)
+
+
+def cmd_status(args):
+    rec = fetch(args, args.id)
+    return 2 if rec is None else report(rec, args.json)
+
+
+def cmd_wait(args):
+    deadline = time.monotonic() + args.timeout
+    while True:
+        rec = fetch(args, args.id)
+        if rec is None:
+            return 2
+        if rec.get("status") != "pending":
+            return report(rec, args.json)
+        if time.monotonic() >= deadline:
+            print("pending  (wait timed out)", file=sys.stderr)
+            return EXIT["pending"]
+        time.sleep(min(POLL_S, max(0.1, deadline - time.monotonic())))
+
+
+def _age(ms):
+    s = max(0, int(time.time() - ms / 1000))
+    if s < 60:
+        return f"{s}s"
+    if s < 3600:
+        return f"{s // 60}m"
+    if s < 86400:
+        return f"{s // 3600}h"
+    return f"{s // 86400}d"
+
+
+def cmd_list(args):
+    status = "pending" if args.pending or not args.history else "history"
+    code, res = call(args.url, "GET", f"/api/approvals?status={status}")
+    if code != 200 or not isinstance(res, dict):
+        print(f"approval: list failed ({code})", file=sys.stderr)
+        return 2
+    items = res.get("items") or []
+    if args.json:
+        print(json.dumps(items, indent=2, ensure_ascii=False))
+        return 0
+    if not items:
+        print("nothing pending" if status == "pending" else "no history")
+        return 0
+    for p in items:
+        print(f"{p['id']}  {p['status']:<9} {p['risk']:<6} {_age(p.get('created_ms', 0)):>4}  "
+              f"{p.get('source', '')[:20]:<20} {p.get('title', '')}")
+    return 0
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog="approval", description=__doc__.split("\n\n")[0])
+    ap.add_argument("--url", default=os.environ.get("APPROVAL_URL", "http://127.0.0.1:8800").rstrip("/"))
+    sub = ap.add_subparsers(dest="sub", required=True)
+
+    p = sub.add_parser("propose", help="file a proposal; prints id + inbox URL")
+    p.add_argument("--title", required=True)
+    p.add_argument("--summary", required=True, help="2 to 4 lines: what happens if approved")
+    p.add_argument("--kind", default="generic",
+                   choices=["message_send", "email_send", "post_publish", "file_write", "spend", "generic"])
+    p.add_argument("--risk", default="low", choices=["low", "medium", "high"])
+    p.add_argument("--draft-text", metavar="FILE|-", help="editable body; '-' reads stdin")
+    p.add_argument("--to")
+    p.add_argument("--subject")
+    p.add_argument("--expires-hours", type=float, default=72)
+    p.add_argument("--handler", default="none", choices=["none", "signal_send"])
+    p.add_argument("--source", default=os.environ.get("APPROVAL_SOURCE") or f"cli:{getpass.getuser()}")
+    p.add_argument("--session-key", default=os.environ.get("OPENCLAW_SESSION_KEY") or None)
+    p.set_defaults(fn=cmd_propose)
+
+    s = sub.add_parser("status", help="print status word; exit 0/10/11/12/13")
+    s.add_argument("id")
+    s.add_argument("--json", action="store_true", help="print the full record (incl. edited_draft)")
+    s.set_defaults(fn=cmd_status)
+
+    w = sub.add_parser("wait", help="poll until decided; same exit codes as status")
+    w.add_argument("id")
+    w.add_argument("--timeout", type=float, default=600)
+    w.add_argument("--json", action="store_true")
+    w.set_defaults(fn=cmd_wait)
+
+    ls = sub.add_parser("list")
+    ls.add_argument("--pending", action="store_true", help="pending only (default)")
+    ls.add_argument("--history", action="store_true", help="decided items instead")
+    ls.add_argument("--json", action="store_true")
+    ls.set_defaults(fn=cmd_list)
+
+    args = ap.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

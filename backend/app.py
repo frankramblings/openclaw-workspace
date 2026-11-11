@@ -1125,6 +1125,11 @@ async def stop_chat(session_id: str):
         params["runId"] = run_id
     try:
         payload = await bridge.gateway_call("chat.abort", params, timeout=10)
+        # Only a stop that landed on a LIVE turn marks it aborted, so the
+        # recorder's turn_end says "aborted" instead of "ok".
+        live = _TURN_TASKS.get(session_key)
+        if live is not None and not live.done():
+            chat_turn.mark_stop_requested(session_key)
         return {"ok": True, "runIds": payload.get("runIds") or []}
     except Exception as exc:  # noqa: BLE001
         return JSONResponse(status_code=502,

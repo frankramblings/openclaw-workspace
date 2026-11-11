@@ -321,6 +321,21 @@ async def _heartbeat(session_key: str, turn_id: int, start_ms: float) -> None:
                  "elapsed_ms": max(0, int(time.time() * 1000 - start_ms))}))
 
 
+# session_keys whose CURRENT turn the user stopped (POST /api/chat/stop). Stop
+# does not cancel record_turn's own task: it asks the gateway to abort the run,
+# the agent emits its abort card, and the source then ends normally with
+# [DONE]. Without this flag that path would write turn_end status "ok", and
+# clients could not tell a Stop from a finished answer (the native client saw
+# "ok" on the wire after Stop, 2026-11-11). Cleared at every turn start so a
+# stop sent while idle never leaks into the next turn.
+_STOP_REQUESTED: set[str] = set()
+
+
+def mark_stop_requested(session_key: str) -> None:
+    """Record that the user stopped the turn now running for `session_key`."""
+    _STOP_REQUESTED.add(session_key)
+
+
 async def record_turn(session_key: str, source, *, turn_tasks: dict) -> None:
     """The single writer. Drain `source` (the async generator of SSE frames for
     one turn) into `event_store`, independent of any reader. Brackets the turn
@@ -334,6 +349,7 @@ async def record_turn(session_key: str, source, *, turn_tasks: dict) -> None:
 
     `turn_tasks` is app's shared _TURN_TASKS registry (passed in so this module
     never imports app back); the finished turn pops itself off it."""
+    _STOP_REQUESTED.discard(session_key)  # a stale stop never aborts a new turn
     event_store.begin_turn(session_key)
     try:
         turn_id = turn_state.turn_started(session_key)
@@ -392,7 +408,7 @@ async def record_turn(session_key: str, source, *, turn_tasks: dict) -> None:
                 # finally's cancel would leave a 1-tick window for a stray hb
                 # after DONE.
                 hb_task.cancel()
-                _append_turn_end("ok")
+                _append_turn_end("aborted" if session_key in _STOP_REQUESTED else "ok")
                 done_emitted = True
             _append(chunk)
     except asyncio.CancelledError:
@@ -406,6 +422,9 @@ async def record_turn(session_key: str, source, *, turn_tasks: dict) -> None:
         if not done_emitted:
             _append_turn_end(status)
             _append(_DONE_SSE)
+        if session_key in _STOP_REQUESTED:
+            status = "aborted"
+        _STOP_REQUESTED.discard(session_key)
         event_store.end_turn(session_key, status)
         try:
             turn_state.turn_ended(session_key)

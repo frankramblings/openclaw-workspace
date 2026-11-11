@@ -190,6 +190,13 @@ def unsubscribe(session_key: str, queue: "asyncio.Queue") -> None:
                 _SUBSCRIBERS.pop(session_key, None)
 
 
+def subscriber_count(session_key: str) -> int:
+    """Number of live tail subscribers (POST stream + GET tail) attached to a
+    session right now."""
+    with _LOCK:
+        return len(_SUBSCRIBERS.get(session_key, ()))
+
+
 def drop_session(session_key: str) -> None:
     """Forget all in-memory state for a session (event log, seq counter, turn
     markers, subscribers). Called when a chat is deleted: the per-session maps

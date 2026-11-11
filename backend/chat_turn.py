@@ -373,6 +373,9 @@ async def record_turn(session_key: str, source, *, turn_tasks: dict) -> None:
         if end_emitted:
             return
         end_emitted = True
+        # Sampled before turn_end/[DONE] land: subscribers unsubscribe right
+        # after they receive [DONE], so this is "was anyone watching".
+        _mark_unread_if_unwatched(session_key, status)
         _append(bridge._sse({"type": "turn_end", "turn_id": turn_id,
                              "status": status,
                              "ts": int(time.time() * 1000)}))
@@ -433,6 +436,23 @@ async def record_turn(session_key: str, source, *, turn_tasks: dict) -> None:
                          "continuing", session_key, exc_info=True)
         changes_end_later(session_key, turn_id)
         turn_tasks.pop(session_key, None)
+
+
+def _mark_unread_if_unwatched(session_key: str, status: str) -> None:
+    """A turn that ends ok/error with no live reader attached sets the session's
+    unread flag, so the dot survives the app being closed. Aborted (user Stop)
+    never does. Never raises into the turn."""
+    try:
+        if status not in ("ok", "error") or session_key in _STOP_REQUESTED:
+            return
+        if event_store.subscriber_count(session_key) > 0:
+            return
+        sid = sessions_store.id_for_session_key(session_key)
+        if sid:
+            sessions_store.update(sid, touch=False, unread=True)
+    except Exception:  # noqa: BLE001 - unread marking must never break the turn
+        _log.warning("mark unread failed for session %s", session_key,
+                     exc_info=True)
 
 
 def start_turn_recorder(session_key: str, source_factory, *, turn_tasks: dict):

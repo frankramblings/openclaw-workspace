@@ -41,6 +41,7 @@ export const I = {
   chat: (s = 18) => icon('<path d="M21 11.5a8.38 8.38 0 0 1-9 8.5 8.5 8.5 0 0 1-3.8-.9L3 20l1.9-4.1A8.38 8.38 0 0 1 12 3a8.5 8.5 0 0 1 9 8.5z"/>', { size: s }),
   inbox: (s = 18) => icon('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.5 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.5A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.5z"/>', { size: s }),
   email: (s = 18) => icon('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>', { size: s }),
+  approvals: (s = 18) => icon('<path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V5l8-3 8 3z"/><path d="m9 12 2 2 4-4"/>', { size: s }),
   calendar: (s = 18) => icon('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>', { size: s }),
   research: (s = 17, stroke = 'currentColor') => icon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/>', { size: s, sw: 1.8, stroke }),
   library: (s = 17, stroke = 'currentColor') => icon('<path d="M4 5a2 2 0 0 1 2-2h11l3 3v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M8 8h7M8 12h7M8 16h4"/>', { size: s, sw: 1.8, stroke }),

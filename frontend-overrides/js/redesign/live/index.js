@@ -13,6 +13,7 @@ const MODULES = {
   companion: 'companion',
   changes: 'changes',
   inbox: 'inbox',
+  approvals: 'approvals',
   email: 'email',
   calendar: 'calendar',
   research: 'research',
@@ -51,6 +52,7 @@ const loadedAt = new Map();     // surface -> Date.now() of its last successful 
 // (something to show — keep it, just flag the failure).
 const HAS_DATA = {
   inbox: (state) => !!state.live?.inbox?.items?.length,
+  approvals: (state) => !!state.live?.approvals?.pending?.length,
   email: (state) => !!(state.live?.email?.emails?.length || state.live?.email?.current),
   calendar: (state) => !!state.live?.calendar?.cells?.length,
   research: (state) => !!state.live?.research?.past?.length,

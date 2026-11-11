@@ -146,7 +146,7 @@ let _convFilterRenderTimer = null;  // mobile: coalesce conv-search re-renders
 // catch up. The DOM holds the typed value and changesAddRoot /
 // changesSavePrune read it back from state.
 const PLAIN_SHEET_FIELDS = new Set(['captureDraft', 'composeTo', 'composeSubject', 'composeBody',
-  'changesRootDraft', 'changesPruneDraft']);
+  'changesRootDraft', 'changesPruneDraft', 'apprDraft', 'apprNote']);
 // These DO have a results list that must eventually catch up with what
 // was typed, so instead of skipping forever they get one coalesced render
 // after a short typing pause — the same idea as convFilter's own (mobile-
@@ -218,6 +218,7 @@ function renderRail() {
   const inboxItems = state.live?.inbox?.items || [];
   const inboxVisible = inboxItems.filter((m) => !state.dismissed.includes(String(m.id))).length;
   const emailUnread = (state.live?.email?.emails || []).filter((e) => e.unread).length;
+  const approvalsN = (state.live?.approvals?.pending || []).length;
   return `
   <div class="oc-rail${collapsed ? ' collapsed' : ''}">
     <div class="oc-rail-head">
@@ -229,6 +230,7 @@ function renderRail() {
     </div>
     ${railItem('chat', 'Chat', I.chat(), chatNotifyBadge())}
     ${railItem('inbox', 'Inbox', I.inbox(), inboxVisible > 0 ? `<span class="nav-pip"></span><span class="nav-badge">${inboxVisible}</span>` : '')}
+    ${railItem('approvals', 'Approvals', I.approvals(), approvalsN > 0 ? `<span class="nav-pip"></span><span class="nav-badge">${approvalsN}</span>` : '')}
     ${railItem('email', 'Email', I.email(), emailUnread > 0 ? `<span class="nav-pip"></span><span class="nav-badge">${emailUnread}</span>` : '')}
     ${railItem('calendar', 'Calendar', I.calendar())}
     ${railItem('research', 'Research', I.research())}
@@ -1987,7 +1989,7 @@ function seedMobileFromHash(h) {
   if (MOBILE_PRIMARY.includes(h)) { state.mTab = h; state.mSub = null; }
   else if (h === 'more') { state.mTab = 'more'; state.mSub = null; }
   else if (h === 'capture') { state.mTab = 'chat'; state.quickCaptureOpen = true; state.quickCaptureClosing = false; }
-  else if (['calendar', 'research', 'library', 'notes', 'settings'].includes(h)) { state.mTab = 'more'; state.mSub = h; }
+  else if (['approvals', 'calendar', 'research', 'library', 'notes', 'settings'].includes(h)) { state.mTab = 'more'; state.mSub = h; }
 }
 seedMobileFromHash(fromHash);
 
@@ -2063,6 +2065,8 @@ if (activeSurface() !== 'chat') loadSurface('chat', { state, actions, render });
 // not only after the user navigates to those surfaces.
 if (activeSurface() !== 'inbox') loadSurface('inbox', { state, actions, render });
 if (activeSurface() !== 'email') loadSurface('email', { state, actions, render });
+// Same for the Approvals badge (pending-count pip on the rail / More tab).
+if (activeSurface() !== 'approvals') loadSurface('approvals', { state, actions, render });
 // AGPL-3.0 §13: resolve the operator-configured source URL (WORKSPACE_SOURCE_URL
 // via /api/config) so the rail/More "Source" link points at the corresponding
 // source of THIS running version. Falls back to the upstream repo on failure.

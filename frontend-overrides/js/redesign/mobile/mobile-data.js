@@ -99,6 +99,7 @@ export function captureAgeLabel(ts, nowMs) {
 export const MORE_CARDS = [
   // Counts are computed live in mMore (mobile-surfaces.js moreCount) — never
   // hardcode a stat here; it renders as if it were real data.
+  { id: 'approvals', name: 'Approvals', iconBg: 'rgba(216,162,74,.14)', iconColor: 'var(--amber)', icon: '<path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V5l8-3 8 3z"/><path d="m9 12 2 2 4-4"/>' },
   { id: 'calendar', name: 'Calendar', iconBg: 'var(--tealtint)', iconColor: 'var(--teal)', icon: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>' },
   { id: 'research', name: 'Deep Research', iconBg: 'rgba(169,155,245,.12)', iconColor: 'var(--violet)', icon: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/>' },
   { id: 'library', name: 'Library', iconBg: 'rgba(123,182,255,.12)', iconColor: 'var(--blue)', icon: '<path d="M4 5a2 2 0 0 1 2-2h11l3 3v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M8 8h7M8 12h7M8 16h4"/>' },

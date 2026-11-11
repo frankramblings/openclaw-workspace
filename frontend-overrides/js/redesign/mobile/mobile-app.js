@@ -44,7 +44,7 @@ function closeSheetAnimated(state, openFlag, closingFlag) {
   }, closeAnimMs(reduced));
 }
 
-const PUSHED_SURFACES = new Set(['research', 'library', 'notes', 'settings']);
+const PUSHED_SURFACES = new Set(['approvals', 'research', 'library', 'notes', 'settings']);
 
 // Task 3.4: pure direction→class mapping for the inbox swipe-card background
 // hint (mobile.css .m-swipe.dir-right/.dir-left, applied to the card's wrap

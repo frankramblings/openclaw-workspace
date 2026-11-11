@@ -1200,3 +1200,11 @@ button.m-draft { cursor: pointer; font-family: inherit; -webkit-appearance: none
 .m-conv-row.depth2 { padding-left: 38px; }
 .m-conv-dot.queued { background: var(--gold); }
 .m-conv-showmore { cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 6px 14px; padding: 11px 12px; border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: 10px; font-size: 13px; color: var(--muted, var(--faint)); }
+
+/* Approvals under More (pushed reuse of approvals-view.js): phone spacing.
+   Tab bar untouched; the pending count rides the More tab's .m-tab-badge. */
+.m-pushed .appr-col .inbox-head { padding: 10px 14px 10px; }
+.m-pushed .appr-col .inbox-scroll { padding: 12px 14px 24px; }
+.m-pushed .appr-card .appr-actions .btn-sm { height: 38px; padding: 0 14px; font-size: 14px; }
+.m-pushed .appr-note { height: 38px; flex: 1 1 100%; }
+.m-pushed .appr-draft-edit { font-size: 15px; min-height: 140px; }

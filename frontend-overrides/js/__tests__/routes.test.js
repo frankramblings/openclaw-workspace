@@ -31,7 +31,7 @@ test('chatHash formats both forms', () => {
 });
 
 test('SURFACES matches the shell list', () => {
-  assert.deepEqual(SURFACES, ['chat', 'inbox', 'email', 'calendar', 'research', 'library', 'notes', 'settings']);
+  assert.deepEqual(SURFACES, ['chat', 'inbox', 'approvals', 'email', 'calendar', 'research', 'library', 'notes', 'settings']);
 });
 
 test('reassertedThreadHash corrects a stale thread hash after a history pop', () => {

@@ -81,6 +81,9 @@ const ic = {
 export function renderTabBar(s) {
   const inboxItems = s.live?.inbox?.items || [];
   const inboxN = inboxItems.filter((m) => !s.dismissed.includes(String(m.id))).length;
+  // Approvals lives behind More (the bar keeps its fixed five slots); its
+  // pending count surfaces as a badge on the More tab, same class as Inbox's.
+  const apprN = (s.live?.approvals?.pending || []).length;
   const tab = (id, label, iconHtml, badge) => {
     const active = s.mTab === id && !s.mSub;
     return `<button class="m-tab${active ? ' active' : ''}" data-act="mGo" data-arg="${id}">
@@ -92,7 +95,7 @@ export function renderTabBar(s) {
     ${tab('inbox', 'Inbox', I.inbox(22), inboxN ? `<span class="m-tab-badge">${inboxN}</span>` : '')}
     <div class="m-tab-add"><button class="m-add-btn" data-act="mNewChat" aria-label="New chat — hold for quick capture">${icon('<path d="M12 5v14M5 12h14"/>', { size: 24, sw: 2.4 })}<span class="m-add-caret">${icon('<path d="m18 15-6-6-6 6"/>', { size: 9, sw: 3.4 })}</span></button></div>
     ${tab('email', 'Email', I.email(22))}
-    <button class="m-tab${s.mTab === 'more' ? ' active' : ''}" data-act="mGo" data-arg="more">${ic.dots()}<span class="lbl">More</span></button>
+    <button class="m-tab${s.mTab === 'more' ? ' active' : ''}" data-act="mGo" data-arg="more">${ic.dots()}${apprN ? `<span class="m-tab-badge">${apprN}</span>` : ''}<span class="lbl">More</span></button>
   </div>`;
 }
 
@@ -523,6 +526,7 @@ function moreCount(s, id) {
       const n = String(ag[0]?.label || '').startsWith('TODAY') ? (ag[0].events || []).length : 0;
       return `${n} event${n === 1 ? '' : 's'} today`;
     }
+    case 'approvals': { const a = s.live?.approvals?.pending; return a ? (a.length ? `${a.length} waiting` : 'nothing waiting') : ''; }
     case 'research': { const p = s.live?.research?.past; return p ? `${p.length} report${p.length === 1 ? '' : 's'}` : ''; }
     case 'library': { const a = s.live?.library?.items; return a ? `${a.length} artifact${a.length === 1 ? '' : 's'}` : ''; }
     case 'notes': { const d = s.live?.notes?.docs; return d ? `${d.length} in vault` : ''; }

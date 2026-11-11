@@ -1,7 +1,7 @@
 // Hash routes for the shell. Two shapes: '#<surface>' and '#chat/<sessionId>'.
 // Pure: no DOM, no location access. app.js and live/chat.js call these.
 
-export const SURFACES = ['chat', 'inbox', 'email', 'calendar', 'research', 'library', 'notes', 'settings'];
+export const SURFACES = ['chat', 'inbox', 'approvals', 'email', 'calendar', 'research', 'library', 'notes', 'settings'];
 const MOBILE_SPECIAL = ['more', 'capture'];
 // Session ids are 12 hex chars from the backend; accept a slightly wider
 // charset so a future id format does not break routing, but never markup.

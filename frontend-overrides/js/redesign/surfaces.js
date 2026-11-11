@@ -29,6 +29,7 @@ import { usageLine, usageTitle, sessionTotalsLine } from './usage-view.js';
 import { usagePanelHtml } from './usage-panel.js';
 import { changesCardHtml } from './changes-view.js';
 import { changesSettingsHtml } from './changes-settings.js';
+import { approvalsSurface } from './approvals-view.js';
 import { projectsSettingsHtml } from './projects-settings.js';
 // Fetch caps for the task-6.2 "showing first N" disclosure footer (capNotice,
 // below). NOT imported from the live/*.js modules that own them — every
@@ -720,7 +721,7 @@ ${esc(d)}</textarea>
 // chat surface, `shell` is that markup with an empty `.chat-thread` and `chunks`
 // the messages (one element each), else both are null (opaque region).
 export function renderCenterParts(s) {
-  const other = ['email', 'inbox', 'calendar', 'research', 'library', 'notes', 'settings'];
+  const other = ['email', 'inbox', 'approvals', 'calendar', 'research', 'library', 'notes', 'settings'];
   if (other.includes(s.surface)) return { full: renderCenter(s), shell: null, chunks: null };
   const parts = {};
   const full = chatSurface(s, parts);
@@ -1475,6 +1476,7 @@ export function renderCenter(s) {
     case 'chat': return chatSurface(s);
     case 'email': return emailSurface(s);
     case 'inbox': return inboxSurface(s);
+    case 'approvals': return approvalsSurface(s, () => loadErrorBlock('Approvals', s), () => refreshBtn('approvals', s));
     case 'calendar': return calendarSurface(s);
     case 'research': return researchSurface(s);
     case 'library': return librarySurface(s);

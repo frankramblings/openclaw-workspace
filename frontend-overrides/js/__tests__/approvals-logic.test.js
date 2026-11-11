@@ -101,3 +101,10 @@ test('history row carries the outcome, note and result', () => {
   assert.match(html, /signal_send: boom/);
   assert.match(html, /1m ago/);
 });
+
+test('history row says "just now" for a fresh decision, never "now ago"', () => {
+  const c = toCard(rec({ status: 'rejected', decision: { by: 'frank', at_ms: NOW - 5000, note: '' } }), NOW);
+  const html = historyRowHtml(c, esc, NOW);
+  assert.match(html, /just now/);
+  assert.doesNotMatch(html, /now ago/);
+});

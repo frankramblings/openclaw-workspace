@@ -170,6 +170,6 @@ export function historyRowHtml(card, esc, nowMs) {
   return `<div class="appr-hist-row">
     <span class="appr-hist-outcome ${outcomeClass(card.status)}">${esc(outcomeLabel(card.status))}</span>
     <span class="appr-hist-title">${esc(card.title)}</span>
-    <span class="appr-hist-meta">${esc(card.source)}${when ? ` · ${esc(when)} ago` : ''}${tail ? ` · ${tail}` : ''}</span>
+    <span class="appr-hist-meta">${esc(card.source)}${when ? ` · ${when === 'now' ? 'just now' : `${esc(when)} ago`}` : ''}${tail ? ` · ${tail}` : ''}</span>
   </div>`;
 }

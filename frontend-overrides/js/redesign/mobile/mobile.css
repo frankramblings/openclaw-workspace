@@ -1205,6 +1205,7 @@ button.m-draft { cursor: pointer; font-family: inherit; -webkit-appearance: none
    Tab bar untouched; the pending count rides the More tab's .m-tab-badge. */
 .m-pushed .appr-col .inbox-head { padding: 10px 14px 10px; }
 .m-pushed .appr-col .inbox-scroll { padding: 12px 14px 24px; }
+.m-pushed .appr-card .top .who { flex: 1 1 100%; font-size: 15.5px; }
 .m-pushed .appr-card .appr-actions .btn-sm { height: 38px; padding: 0 14px; font-size: 14px; }
 .m-pushed .appr-note { height: 38px; flex: 1 1 100%; }
 .m-pushed .appr-draft-edit { font-size: 15px; min-height: 140px; }

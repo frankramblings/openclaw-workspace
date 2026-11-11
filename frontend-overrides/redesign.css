@@ -1363,12 +1363,17 @@ pre.diff .meta { color: var(--faint, #8a94a6); }
 
 /* ---- Approval Inbox (approvals-view.js) ----------------------------------
    Reuses the inbox card frame; only the chips, draft block and history rows
-   are new. Agent text is escaped upstream; nothing here renders markup. */
+   are new. Agent text is escaped upstream; nothing here renders markup.
+   Reds are the literal #f0726a: theme.js repoints --red at the accent color
+   at runtime, which turned "high risk" and Reject teal. */
+.appr-col .appr-card,.appr-col .appr-history,.appr-col .inbox-zero{max-width:860px}
+.appr-card .top{flex-wrap:wrap;align-items:baseline;row-gap:2px}
+.appr-card .who{font-size:14.5px;font-weight:600}
 .appr-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:9px}
 .appr-chip{font-family:var(--mono);font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;border:1px solid var(--bd);color:var(--mut);background:transparent}
 .appr-risk.low{color:var(--green);border-color:rgba(91,217,127,.35);background:rgba(91,217,127,.08)}
 .appr-risk.medium{color:var(--amber);border-color:rgba(216,162,74,.4);background:rgba(216,162,74,.1)}
-.appr-risk.high{color:var(--red);border-color:rgba(240,114,106,.45);background:rgba(240,114,106,.12)}
+.appr-risk.high{color:#f0726a;border-color:rgba(240,114,106,.45);background:rgba(240,114,106,.12)}
 .appr-card .appr-summary{white-space:pre-wrap}
 .appr-addr{font-size:12.5px;color:var(--mut);margin:-4px 0 10px}
 .appr-draft{margin:0 0 12px;padding:10px 12px;font:inherit;font-size:14px;line-height:1.5;color:var(--fg);white-space:pre-wrap;word-break:break-word;background:rgba(255,255,255,.03);border:1px solid var(--bd2);border-radius:8px;max-height:220px;overflow:auto}
@@ -1377,14 +1382,14 @@ pre.diff .meta { color: var(--faint, #8a94a6); }
 .appr-actions{align-items:center;flex-wrap:wrap}
 .appr-note{flex:1;min-width:140px;height:31px;font:inherit;font-size:13px;color:var(--fg);background:transparent;border:1px solid var(--bd2);border-radius:8px;padding:0 10px}
 .appr-note:focus{outline:none;border-color:var(--teal)}
-.btn-sm.danger{color:var(--red);border-color:rgba(240,114,106,.45);background:rgba(240,114,106,.1)}
+.appr-actions .btn-sm.danger{color:#f0726a;border-color:rgba(240,114,106,.45);background:rgba(240,114,106,.1)}
 .appr-busy{font-size:13px;color:var(--faint)}
 .appr-more{display:block;margin:4px auto 16px}
 .appr-history{margin-top:26px}
 .appr-hist-row{display:flex;align-items:baseline;gap:10px;padding:8px 0;border-bottom:1px solid var(--bd2);font-size:13px;flex-wrap:wrap}
 .appr-hist-outcome{flex:none;font-family:var(--mono);font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;color:var(--mut);background:rgba(255,255,255,.04)}
 .appr-hist-outcome.ok{color:var(--green);background:rgba(91,217,127,.1)}
-.appr-hist-outcome.bad{color:var(--red);background:rgba(240,114,106,.12)}
+.appr-hist-outcome.bad{color:#f0726a;background:rgba(240,114,106,.12)}
 .appr-hist-title{color:var(--fg);font-weight:500}
 .appr-hist-meta{color:var(--faint);font-size:12.5px;flex:1 1 100%}
 .appr-hist-empty{font-size:13px;color:var(--faint);padding:8px 0}

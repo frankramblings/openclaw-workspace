@@ -99,8 +99,8 @@ def _payload(rec: dict) -> dict:
     unseen-followup badge every time an unrelated task finished."""
     sid = rec.get("session_id") or rec.get("session_key") or ""
     return {"title": _title(rec), "body": _body(rec), "kind": "task",
-            "session_id": sid, "tag": f"task-{rec.get('id')}",
-            "badge": push.unseen_count()}
+            "session_id": sid, "task_id": rec.get("id"),
+            "tag": f"task-{rec.get('id')}", "badge": push.unseen_count()}
 
 
 def _pushed_key(tid: str, rec: dict) -> str:

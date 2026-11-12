@@ -747,9 +747,6 @@ def _notify_turn_completion(session_key: str, response_text: str) -> None:
     """Schedule a push notification for turn completion (via fire-and-forget).
     Never raises."""
     try:
-        if not push.supported():
-            return
-
         # Resolve session_key to session_id
         session_id = sessions_store.id_for_session_key(session_key)
         if not session_id:

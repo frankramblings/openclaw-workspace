@@ -423,9 +423,12 @@ def _payload(title: str, body: str, pid: str | None) -> dict:
     # `badge` mirrors task_push._payload: the service worker runs
     # setAppBadge/clearAppBadge off this field on every push, so it must carry
     # the real unseen count rather than a hardcoded 0.
-    return {"title": title, "body": body, "kind": "approval",
-            "tag": f"approval-{pid}" if pid else "approval-batch",
-            "url": "/#approvals", "badge": push.unseen_count()}
+    out = {"title": title, "body": body, "kind": "approval",
+           "tag": f"approval-{pid}" if pid else "approval-batch",
+           "url": "/#approvals", "badge": push.unseen_count()}
+    if pid:
+        out["approval_id"] = pid  # native app routes the tap + Approve/Reject actions on this
+    return out
 
 
 def _first_line(text: str) -> str:

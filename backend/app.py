@@ -24,7 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import (branch_context, bridge, capabilities, changes, chat_search, chat_turn, config,
+from . import (apns, branch_context, bridge, capabilities, changes, chat_search, chat_turn, config,
                 config_check, doctor, draft_mode, event_store, followup, gateway_label,
                 history_display, mentions,
                 monitor, pending_tokens, project_discovery, promise_guard, push, sessions_store,
@@ -198,6 +198,7 @@ async def _lifespan(_app: FastAPI):
     followup_task = asyncio.create_task(followup.sweeper())
     # Web push: VAPID keys must exist before any client subscribes. Only init if
     # push is supported — degraded installs (pywebpush absent) skip this.
+    apns.log_startup_status()
     if push.supported():
         try:
             push.ensure_keys()
@@ -327,6 +328,7 @@ app.include_router(suggest_router)
 app.include_router(tasks_router)
 app.include_router(transcribe_router)
 app.include_router(voice_router)
+app.include_router(apns.router)
 app.include_router(palette_router)
 app.include_router(usage_router)
 app.include_router(changes_router)

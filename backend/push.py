@@ -176,13 +176,28 @@ def with_thread_url(payload: dict) -> dict:
 
 
 async def send(payload: dict) -> dict:
-    """Send push notification to all subscriptions.
+    """Send a notification to every browser subscription AND every native (APNs)
+    device. The two transports run concurrently and are isolated: a slow or
+    failing one neither delays the other beyond its own timeout nor breaks it.
 
-    Runs webpush in a thread executor (blocking I/O). Prunes subscriptions on
-    404/410. Returns {"sent": n, "pruned": n} on success, or
-    {"sent": 0, "reason": ...} when degraded. Never raises.
+    Returns the Web Push result ({"sent": n, "pruned": n} or {"sent": 0,
+    "reason": ...}); the native result is logged by apns. Never raises.
     """
     payload = with_thread_url(payload)
+    from . import apns
+
+    async def _native():
+        try:
+            await apns.send(payload)
+        except Exception:
+            _log.warning("native push failed", exc_info=True)
+
+    web, _ = await asyncio.gather(_send_web(payload), _native())
+    return web
+
+
+async def _send_web(payload: dict) -> dict:
+    """Web Push half of send(). Never raises."""
     if not supported():
         return {"sent": 0, "reason": "push not supported"}
 
@@ -252,9 +267,8 @@ async def send(payload: dict) -> dict:
 
         # Prune failed subscriptions
         if pruned_endpoints:
-            with _LOCK:
-                for endpoint in pruned_endpoints:
-                    remove_subscription(endpoint)
+            for endpoint in pruned_endpoints:  # takes _LOCK itself (not reentrant)
+                remove_subscription(endpoint)
 
         return {"sent": sent_count, "pruned": len(pruned_endpoints)}
     except Exception as e:

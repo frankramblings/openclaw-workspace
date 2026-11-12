@@ -14,7 +14,7 @@ globalThis.location = { origin: 'http://localhost' };
 
 const {
   planForAction, serializePending, parsePending, ACTION_PLANS,
-  cleanedSearch, searchDispatchPlan, clipPlanFields, applyPlan,
+  cleanedSearch, searchDispatchPlan, clipPlanFields, applyPlan, filePlanFields,
 } = await import('../deeplink.js');
 const { runtime } = await import('../redesign/live/runtime.js');
 
@@ -339,4 +339,46 @@ test('searchDispatchPlan: budget exhausted without convSearch → give-up', () =
 
 test('searchDispatchPlan: ready takes priority even at the budget edge', () => {
   assert.equal(searchDispatchPlan({ convSearch: () => {} }, 40, 40), 'ready');
+});
+
+// ---- file action (garyws://file?q=<path>) ---------------------------------
+
+test('planForAction: file -> openFile without a new chat', () => {
+  const plan = planForAction('file');
+  assert.equal(plan.openFile, true);
+  assert.equal(plan.newChat, false);
+  assert.equal(plan.openInbox, false);
+});
+
+test('filePlanFields: workspace-relative path stays in the workspace root', () => {
+  assert.deepEqual(filePlanFields(new URLSearchParams('action=file&q=notes/a%20b.md')),
+    { filePath: 'notes/a b.md', fileRoot: 'workspace' });
+});
+
+test('filePlanFields: ~/ and vault-absolute paths resolve like a file chip', () => {
+  assert.deepEqual(filePlanFields(new URLSearchParams('q=~/meetings/x.md')),
+    { filePath: 'meetings/x.md', fileRoot: 'home' });
+  assert.deepEqual(filePlanFields(new URLSearchParams('q=~/.openclaw/workspace/docs/y.md')),
+    { filePath: 'docs/y.md', fileRoot: 'workspace' });
+  assert.deepEqual(filePlanFields(new URLSearchParams('q=/home/frank/.openclaw/workspace/docs/y.md')),
+    { filePath: 'docs/y.md', fileRoot: 'workspace' });
+});
+
+test('filePlanFields: missing or NUL path -> empty filePath', () => {
+  assert.equal(filePlanFields(new URLSearchParams('action=file')).filePath, '');
+  assert.equal(filePlanFields(new URLSearchParams('q=a%00b')).filePath, '');
+});
+
+test('applyPlan: file opens through runtime.actions.wsOpenFile with the resolved root', async () => {
+  const calls = [];
+  const prevActions = runtime.actions, prevState = runtime.state;
+  runtime.state = {};
+  runtime.actions = { wsOpenFile: async (...a) => { calls.push(a); } };
+  try {
+    await applyPlan({ ...planForAction('file'), filePath: 'meetings/x.md', fileRoot: 'home' });
+    assert.deepEqual(calls, [['meetings/x.md', null, 'home']]);
+    calls.length = 0;
+    await applyPlan({ ...planForAction('file'), filePath: '', fileRoot: 'workspace' });
+    assert.deepEqual(calls, []);
+  } finally { runtime.actions = prevActions; runtime.state = prevState; }
 });

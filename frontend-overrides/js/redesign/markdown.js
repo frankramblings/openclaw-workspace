@@ -29,7 +29,7 @@ function isVaultPath(url) {
     || isFilePath(s);
 }
 
-function workspacePath(url) {
+export function workspacePath(url) {
   const s = String(url || '').trim();
   const tilde = '~/.openclaw/workspace/';
   const marker = '/.openclaw/workspace/';

@@ -2,6 +2,7 @@ import { runtime } from './redesign/live/runtime.js';
 import { apiJson } from './redesign/live/api.js';
 import { toast } from './redesign/live/chat.js';
 import { clipErrorMessage } from './redesign/clip-core.js';
+import { workspacePath } from './redesign/markdown.js';
 
 // Widget/Shortcut deep links: ?action=new|photo|voice|inbox|search is
 // dispatched once at boot to the existing composer/inbox controls, then
@@ -49,6 +50,10 @@ export const ACTION_PLANS = Object.freeze({
   // `new`/`photo`/`voice` already get (below, in initDeepLinks) also
   // covers this action.
   clip:  Object.freeze({ newChat: false, focus: 'none',  openAttach: false, openInbox: false, doClip: true }),
+  // ?action=file&q=<workspace path> -- the native app's garyws://file link.
+  // Opens the path exactly like tapping a file chip in chat (wsOpenFile ->
+  // docActions.openWorkspaceFile): text in the editor, images in the viewer.
+  file:  Object.freeze({ newChat: false, focus: 'none',  openAttach: false, openInbox: false, openFile: true }),
 });
 
 // Pure: map an action string to its plan, or null if unrecognized.
@@ -70,6 +75,18 @@ export function clipPlanFields(searchParams) {
     mentionAfterClip,
     newChat: mentionAfterClip,
   };
+}
+
+// Pure: derive the file deep-link's per-request fields from its query params.
+// The path is resolved with markdown.js's workspacePath() -- the SAME rules a
+// file chip uses (`~/.openclaw/workspace/x` and `/.../workspace/x` -> workspace
+// root, `~/x` -> home root, anything else workspace-relative). Empty or
+// NUL-containing paths yield an empty filePath, which applyPlan ignores.
+export function filePlanFields(searchParams) {
+  const raw = (searchParams.get('q') || '').trim();
+  if (!raw || raw.includes('\0')) return { filePath: '', fileRoot: 'workspace' };
+  const { path, root } = workspacePath(raw);
+  return { filePath: path, fileRoot: root };
 }
 
 // ---- pending-plan persistence (pure halves are unit-tested) ----------------
@@ -227,6 +244,18 @@ export async function applyPlan(plan) {
           }
         }
       }
+    }
+    if (plan.openFile) {
+      // Same as a file-chip tap. The action is merged into runtime.actions by
+      // live/companion.js after boot, and openWorkspaceFile needs runtime.state
+      // (docState() is null before app.js sets it), so wait for both.
+      if (!plan.filePath) return;
+      const ready = await _waitUntil(
+        () => runtime.state && runtime.actions && typeof runtime.actions.wsOpenFile === 'function',
+        40, 125,
+      );
+      if (ready) { try { await runtime.actions.wsOpenFile(plan.filePath, null, plan.fileRoot); } catch (_) {} }
+      return;
     }
     if (plan.openInbox) {
       // The redesign routes surfaces off location.hash — app.js seeds
@@ -429,6 +458,7 @@ export function initDeepLinks() {
     if (plan.newChat) plan.prefill = params.get('q') || '';
     if (plan.newChat && params.get('autosend') === '1' && plan.prefill) plan.autosend = true;
     if (plan.doClip) Object.assign(plan, clipPlanFields(params));
+    if (plan.openFile) Object.assign(plan, filePlanFields(params));
     // Stash BEFORE the strip: if a reload lands mid-flow the next boot can
     // still see what it was supposed to do. Cleared in applyPlan's finally.
     _storePending(plan);

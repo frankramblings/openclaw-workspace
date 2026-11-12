@@ -130,7 +130,9 @@ export const actions = {
     try { await load(state); } catch (_) {}
     runtime.render();
   },
-  wsOpenFile: async (path, event) => {
+  // `rootOverride` (3rd arg, optional): used by the garyws://file deep link, which
+  // has no click event to read data-root from.
+  wsOpenFile: async (path, event, rootOverride) => {
     const state = runtime.state;
     // A file-link rendered by markdown.js may carry a `data-root` override
     // (e.g. `home` for a `~/…` path outside the vault); prefer it over the
@@ -140,7 +142,7 @@ export const actions = {
       const el = event && event.target && event.target.closest && event.target.closest('[data-act="wsOpenFile"]');
       if (el) rootKey = el.getAttribute('data-root');
     } catch (_) {}
-    rootKey = rootKey || (state && state.wsRootKey) || 'workspace';
+    rootKey = rootOverride || rootKey || (state && state.wsRootKey) || 'workspace';
     await docActions.openWorkspaceFile(path, rootKey);
   },
   wsSetRoot: async (key) => {

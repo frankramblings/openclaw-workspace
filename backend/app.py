@@ -68,6 +68,7 @@ from .suggest import router as suggest_router
 from .tasks_route import router as tasks_router
 from .transcribe_routes import router as transcribe_router
 from .voice import router as voice_router
+from .voice_stream import router as voice_stream_router
 from .palette_routes import router as palette_router
 from .usage_route import router as usage_router
 from .changes_route import router as changes_router
@@ -328,6 +329,7 @@ app.include_router(suggest_router)
 app.include_router(tasks_router)
 app.include_router(transcribe_router)
 app.include_router(voice_router)
+app.include_router(voice_stream_router)
 app.include_router(apns.router)
 app.include_router(palette_router)
 app.include_router(usage_router)

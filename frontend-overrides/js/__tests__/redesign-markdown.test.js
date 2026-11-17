@@ -265,3 +265,81 @@ test('a lone backslash-paren with no matching close is left as literal text', ()
   assert.doesNotMatch(html, /math-inline/);
   assert.match(html, /cost is/);
 });
+
+// ---- bare-URL autolinking (Frank, 2026-11-17: links must be clickable by
+// default, whatever the model writes: bare URL, :port URL, trailing period) ----
+
+const A = (href, text) => new RegExp(
+  `<a href="${href.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}" target="_blank" rel="noopener noreferrer"[^>]*>${(text || href).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}</a>`);
+
+test('autolink: bare https URL becomes a clickable anchor', () => {
+  assert.match(inline('see https://example.com/page ok'), A('https://example.com/page'));
+});
+
+test('autolink: :port URL links whole, not hijacked by the file-path linker', () => {
+  const html = inline('ID 1 (25s) — http://naboo.bicolor-triceratops.ts.net:8011/jingles/ytid-1.mp3');
+  assert.match(html, A('http://naboo.bicolor-triceratops.ts.net:8011/jingles/ytid-1.mp3'));
+  assert.doesNotMatch(html, /file-link/);
+});
+
+test('autolink: trailing sentence punctuation stays outside the link', () => {
+  const html = inline('Visit PA: https://www.visitpa.com/social-media. It lists');
+  assert.match(html, A('https://www.visitpa.com/social-media'));
+  assert.match(html, /<\/a>\. It lists/);
+  assert.match(inline('go to https://example.com/a, then b'), A('https://example.com/a'));
+});
+
+test('autolink: URL in parentheses keeps the closing paren outside, balanced parens stay inside', () => {
+  assert.match(inline('(https://example.com/a)'), new RegExp(A('https://example.com/a').source + '\\)'));
+  assert.match(inline('https://en.wikipedia.org/wiki/Foo_(bar)'), A('https://en.wikipedia.org/wiki/Foo_(bar)'));
+});
+
+test('autolink: query string & is escaped once in href and text', () => {
+  const html = inline('https://example.com/a?x=1&y=2');
+  assert.match(html, /<a href="https:\/\/example\.com\/a\?x=1&amp;y=2"[^>]*>https:\/\/example\.com\/a\?x=1&amp;y=2<\/a>/);
+});
+
+test('autolink: underscores in a URL are not eaten as emphasis', () => {
+  const html = inline('http://h.ts.net:8011/jingles/wfnk_SAMPLE_107fm-id.mp3 and https://x.com/__openclaw__/canvas/');
+  assert.match(html, A('http://h.ts.net:8011/jingles/wfnk_SAMPLE_107fm-id.mp3'));
+  assert.match(html, A('https://x.com/__openclaw__/canvas/'));
+  assert.doesNotMatch(html, /<em>|<strong>/);
+});
+
+test('autolink: URL inside a markdown link label or target is not double-linked', () => {
+  const html = inline('[https://example.com/a](https://example.com/a)');
+  assert.equal((html.match(/<a /g) || []).length, 1);
+  assert.equal((html.match(/<\/a>/g) || []).length, 1);
+  const t = inline('[site](https://example.com/a)');
+  assert.equal((t.match(/<a /g) || []).length, 1);
+});
+
+test('autolink: bold label markdown link and bold-wrapped bare URL both work', () => {
+  assert.match(inline('[**Report**](http://100.80.66.76:8011/a.html)'), /<a href="http:\/\/100\.80\.66\.76:8011\/a\.html"[^>]*><strong>Report<\/strong><\/a>/);
+  assert.match(inline('**https://example.com/a**'), /<strong><a href="https:\/\/example\.com\/a"[^>]*>https:\/\/example\.com\/a<\/a><\/strong>/);
+});
+
+test('autolink: URLs inside inline code stay literal code, not links', () => {
+  const html = inline('run `curl https://example.com/a` now');
+  assert.doesNotMatch(html, /<a /);
+});
+
+test('autolink: markdown link with & in target keeps a single-escaped href', () => {
+  assert.match(inline('[a](https://example.com/a?x=1&y=2)'), /<a href="https:\/\/example\.com\/a\?x=1&amp;y=2"/);
+});
+
+test('autolink: only http(s) is linked; javascript: text is untouched', () => {
+  assert.doesNotMatch(inline('javascript:alert(1) ftp://x.com/a'), /<a /);
+});
+
+test('autolink: quotes and angle brackets end the URL (no attribute breakout)', () => {
+  const html = inline('x "https://example.com/a" y <https://example.com/b>');
+  assert.match(html, A('https://example.com/a'));
+  assert.match(html, A('https://example.com/b'));
+  assert.doesNotMatch(html, /href="[^"]*(&quot;|&lt;|&gt;)/);
+});
+
+test('autolink: renderMarkdown list item with bold label and bare URL (screenshot case)', () => {
+  const html = renderMarkdown('1. **B2B product page**: https://unbounce.com/landing-page-template/tas-bober/. It works');
+  assert.match(html, A('https://unbounce.com/landing-page-template/tas-bober/'));
+});

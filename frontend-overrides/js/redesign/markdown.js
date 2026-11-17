@@ -55,7 +55,67 @@ function link(text, url) {
   if (isVaultPath(url)) {
     return `<span class="file-link" ${fileAttrs(url)}>${text}</span>`;
   }
-  return `<a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+  // `url` is already HTML-escaped by inline() (escape-first), so it goes into
+  // the attribute as-is; escaping again turned `&` into `&amp;amp;` and broke
+  // every link with a query string.
+  return `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+}
+
+// Bare-URL autolinking. Models write URLs as plain text (often with a :port or
+// a trailing period), and a chat that leaves them dead forces copy/paste. Bare
+// http(s) URLs are lifted into sentinels BEFORE emphasis/path processing so
+// `_`/`*` inside a URL (`__openclaw__`, `wfnk_SAMPLE_x`) can't become <em>, and
+// the path linker can't hijack `8011/jingles/a.mp3` out of the middle of one.
+// The text is already HTML-escaped when this runs, so the regex stops at the
+// escaped forms of the characters that must end a URL (" ' < >).
+const C4 = '\u0004';
+const C5 = '\u0005';
+// Not preceded by `](` (the target of a markdown link, handled by link()).
+const URL_RE = /(?<!\]\()https?:\/\/(?:(?!&(?:quot|#39|lt|gt);)[^\s\u0000-\u0005])+/gi;
+
+// Split trailing sentence punctuation / unbalanced closers off a matched URL.
+function splitUrlTail(raw) {
+  let url = raw;
+  let tail = '';
+  for (;;) {
+    const ent = url.match(/&(?:quot|#39|lt|gt);$/);
+    if (ent) { tail = ent[0] + tail; url = url.slice(0, -ent[0].length); continue; }
+    const last = url.slice(-1);
+    if (/[.,;:!?*~]/.test(last)) { tail = last + tail; url = url.slice(0, -1); continue; }
+    if (last === ')' && (url.match(/\(/g) || []).length < (url.match(/\)/g) || []).length) {
+      tail = last + tail; url = url.slice(0, -1); continue;
+    }
+    return [url, tail];
+  }
+}
+
+function extractUrls(s, urls) {
+  return s.replace(URL_RE, (raw) => {
+    const [url, tail] = splitUrlTail(raw);
+    if (!/^https?:\/\/[^/?#]/i.test(url)) return raw; // scheme with no host
+    urls.push(url);
+    return C4 + (urls.length - 1) + C5 + tail;
+  });
+}
+
+// Same tag-aware inAnchor scan as linkifyPaths: a URL that sits inside a
+// markdown link's label stays plain text there (one click target, not two).
+function restoreUrls(html, urls) {
+  let inAnchor = false;
+  const SENTINEL_RE = new RegExp(C4 + '(\\d+)' + C5, 'g');
+  return html.replace(/(<[^>]+>)|([^<]+)/g, (m, tag, text) => {
+    if (tag) {
+      if (/^<a[\s>]/i.test(tag)) inAnchor = true;
+      else if (/^<\/a>/i.test(tag)) inAnchor = false;
+      return tag;
+    }
+    return text.replace(SENTINEL_RE, (_, i) => {
+      const url = urls[+i];
+      return inAnchor
+        ? url
+        : `<a href="${url}" target="_blank" rel="noopener noreferrer" class="auto-link">${url}</a>`;
+    });
+  });
 }
 
 // Known text-file extensions whose bare filenames are worth linking (used for
@@ -149,6 +209,8 @@ export function inline(text) {
     return C2 + (maths.length - 1) + C3;
   });
   s = esc(s); // escape &<>"' on everything that isn't a protected code/math span
+  const urls = [];
+  s = extractUrls(s, urls);
   s = s
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/__([^_]+)__/g, '<strong>$1</strong>')
@@ -156,6 +218,7 @@ export function inline(text) {
     .replace(/(^|[^_\w])_([^_\n]+)_(?=[^_\w]|$)/g, '$1<em>$2</em>')
     .replace(/~~([^~]+)~~/g, '<del>$1</del>')
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => link(t, u));
+  s = restoreUrls(s, urls);
   s = linkifyPaths(s);
   s = restoreCodeSpans(s, codes);
   return restoreMathSpans(s, maths);

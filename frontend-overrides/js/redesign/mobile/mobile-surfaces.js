@@ -261,6 +261,7 @@ export function mChat(s) {
         <div class="m-conv-title"><span class="t">${(() => { const pl = projectName(s.live?.projects || [], s.live?.chat?.folder); return pl ? `<span class="m-ttl-proj">${esc(pl)} › </span>` : ''; })()}${esc(s.live?.chat?.title || 'New chat')}</span></div>
         <div class="m-conv-sub"><span class="dot" style="background:${healthDotColor(currentHealth())}"></span>__AGENT_NAME__ · ${esc(currentHealth())}</div>
       </button>
+      <span class="lj-slot"></span>
       <button class="m-model-chip ocbtn" data-act="openModelSheet" title="Switch model"><span class="model-provider-logo">${modelLogo}</span><span class="m-model-name">${esc(modelLabel || '…')}</span></button>
     </div>
   </div>

@@ -263,3 +263,24 @@ test('an unknown typed event leaves the map untouched rather than corrupting it'
   assert.equal(after.get('a').state, 'running');
   assert.equal(after.size, 1);
 });
+
+test('dismissTask POSTs the encoded registry id and survives a replayed snapshot', async () => {
+  const { dismissTask, subscribeTasks } = await import('../redesign/live/task-feed.js');
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (url, opts) => { calls.push([url, opts && opts.method]); return Promise.resolve({ ok: true, status: 200 }); };
+  try {
+    const ok = await dismissTask('taskfile:bwg-render-1');
+    assert.equal(ok, true);
+    assert.deepEqual(calls[0], ['/api/tasks/taskfile%3Abwg-render-1/dismiss', 'POST']);
+    assert.equal(await dismissTask(''), false);
+    assert.equal(calls.length, 1);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('a tombstoned (dismissed) terminal id is not re-admitted by a resume snapshot', () => {
+  const tombs = new Set(['taskfile:x']);
+  const m = reduceFeedEvent(new Map(), { type: 'tasks.snapshot',
+    tasks: [t('taskfile:x', 'interrupted'), t('taskfile:y', 'interrupted')] }, tombs);
+  assert.deepEqual([...m.keys()], ['taskfile:y']);
+});

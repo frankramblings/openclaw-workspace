@@ -95,7 +95,8 @@ def session_key_for(session_id: str) -> str:
 
 def create(name: str | None = None, model: str | None = None,
            endpoint_url: str | None = None, endpoint_id: str | None = None,
-           origin: str | None = None, speed: str | None = None) -> dict:
+           origin: str | None = None, speed: str | None = None,
+           agent: str | None = None) -> dict:
     sid = uuid.uuid4().hex[:12]
     prefix = config.web_session_prefix()
     # Local (Kamino/MLX) models: small ones (Qwen3-14B) can't hold Gary's
@@ -114,6 +115,9 @@ def create(name: str | None = None, model: str | None = None,
         light_local = True
     if light_local:
         prefix = "agent:qwen:web"
+    # Voice (Siri) threads ride a dedicated lean agent; see backend/siri.py.
+    if agent:
+        prefix = f"agent:{agent}:web"
     rec = {
         "id": sid,
         "name": name or "New chat",
@@ -143,7 +147,7 @@ def create(name: str | None = None, model: str | None = None,
         # preamble derails the small local model, which parrots a fake
         # `{"output":...}` instead of answering. The bigger local model runs
         # as full Gary, so it inherits the global default like everything else.
-        "gary_terminal": False if light_local else None,
+        "gary_terminal": False if (light_local or agent == "siri") else None,
     }
     with _LOCK:
         data = _load()

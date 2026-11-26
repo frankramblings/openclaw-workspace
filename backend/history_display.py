@@ -4,6 +4,7 @@ A stored user message can carry several layers of injected context that the
 user never typed. `chat_turn.drive_turn` (plus the route boundary) applies
 them in this outer-to-inner order:
 
+    siri schedule-context block                (Siri threads only; first strip)
     terminal-control / terminal-images notes   (prepended last, outermost)
     draft-mode co-drafting wrapper
     websearch context block
@@ -17,7 +18,7 @@ helper so the two views of a stored message can never drift apart.
 """
 from __future__ import annotations
 
-from . import draft_mode, mentions, terminals, websearch
+from . import draft_mode, mentions, siri, terminals, websearch
 
 
 def history_display_text(content):
@@ -25,6 +26,7 @@ def history_display_text(content):
     and an unwrapped message pass through unchanged."""
     if not isinstance(content, str):
         return content
+    content = siri.strip_context_block(content)
     content = terminals.strip_capability_note(content)
     content = draft_mode.strip_wrapper(content)
     content = websearch.strip_context_block(content)

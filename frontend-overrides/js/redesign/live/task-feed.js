@@ -190,6 +190,27 @@ function _notify() {
   }
 }
 
+// User cleared a finished row. Optimistic: drop it locally and tombstone the id
+// at once (so a resume snapshot inside the server's 15-minute retention can't
+// bring it back), then tell the server, which persists the dismissal and
+// broadcasts task.remove to every other open client. A non-terminal row is
+// refused server-side (409); we only ever offer the button on terminal rows.
+export function dismissTask(id) {
+  if (!id) return Promise.resolve(false);
+  rememberTombstone(_tombs, id);
+  if (_map.has(id)) {
+    const next = new Map(_map);
+    next.delete(id);
+    _map = next;
+    _notify();
+  }
+  if (typeof fetch !== 'function') return Promise.resolve(false);
+  return fetch(`/api/tasks/${encodeURIComponent(id)}/dismiss`,
+               { method: 'POST', credentials: 'same-origin' })
+    .then((r) => r.ok || r.status === 404)
+    .catch(() => false);
+}
+
 function _apply(ev) {
   const next = reduceFeedEvent(_map, ev, _tombs);
   if (next !== _map) { _map = next; _notify(); }

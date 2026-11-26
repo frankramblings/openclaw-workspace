@@ -934,3 +934,70 @@ def test_ingest_loop_itself_runs_the_follower_before_the_sweep(
             task_push.reset_for_tests()
 
     asyncio.run(main())
+
+
+# --- user dismissal -------------------------------------------------------
+
+def _write_taskfile(tid, **fields):
+    d = task_ingest._taskfiles_dir() / tid
+    d.mkdir(parents=True, exist_ok=True)
+    rec = {"id": tid, "label": tid, "status": "running", **fields}
+    (d / "progress.json").write_text(json.dumps(rec))
+    return d / "progress.json"
+
+
+@pytest.fixture
+def _ledger(tmp_path, monkeypatch):
+    from backend import config
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / ".data")
+    task_registry.reset_for_tests()
+    yield
+    task_registry.reset_for_tests()
+
+
+def test_dismiss_clears_terminal_row_and_file_cannot_resurrect_it(_ledger):
+    _write_taskfile("render-1", status="done")
+    task_ingest.scan_once()
+    assert task_registry.get("taskfile:render-1")["state"] == "done"
+    assert task_registry.dismiss("taskfile:render-1") == "ok"
+    assert task_registry.get("taskfile:render-1") is None
+    task_ingest.scan_once()                     # lingering file, same mtime
+    assert task_registry.get("taskfile:render-1") is None
+
+
+def test_dismiss_survives_restart_via_ledger(_ledger):
+    _write_taskfile("render-2", status="failed", error="boom")
+    task_ingest.scan_once()
+    task_registry.dismiss("taskfile:render-2")
+    task_registry.reset_for_tests()             # drops memory + cache, like a restart
+    task_ingest.scan_once()
+    assert task_registry.get("taskfile:render-2") is None
+
+
+def test_dismiss_refuses_live_row(_ledger):
+    _write_taskfile("render-3", status="running")
+    task_ingest.scan_once()
+    assert task_registry.dismiss("taskfile:render-3") == "active"
+    assert task_registry.get("taskfile:render-3") is not None
+    assert task_registry.dismiss("taskfile:nope") == "missing"
+
+
+def test_dismissed_id_reused_by_a_newer_run_is_ingested(_ledger):
+    import os
+    p = _write_taskfile("render-4", status="done")
+    task_ingest.scan_once()
+    task_registry.dismiss("taskfile:render-4")
+    _write_taskfile("render-4", status="running")
+    future = time.time() + 5
+    os.utime(p, (future, future))               # new run, newer than the dismissal
+    task_ingest.scan_once()
+    assert task_registry.get("taskfile:render-4")["state"] in ("running", "stalled")
+
+
+def test_dismiss_broadcasts_remove_frame(_ledger):
+    _write_taskfile("render-5", status="done")
+    task_ingest.scan_once()
+    q = task_registry.subscribe()
+    task_registry.dismiss("taskfile:render-5")
+    frame = q.get_nowait()
+    assert frame == {"type": "task.remove", "id": "taskfile:render-5"}

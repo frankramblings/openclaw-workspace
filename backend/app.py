@@ -44,6 +44,7 @@ from .emoji_proxy import router as emoji_router
 from .export_route import router as export_router
 from .inbox import router as inbox_router
 from .jobs import router as jobs_router
+from .siri import router as siri_router
 from .agent_config_routes import router as agent_config_router
 from .agent_files import router as agent_files_router
 from .logs_route import router as logs_router
@@ -293,6 +294,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(inbox_router)
 app.include_router(jobs_router)
+app.include_router(siri_router)
 app.include_router(memory_router)
 app.include_router(auth_password_router)
 app.include_router(export_router)

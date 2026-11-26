@@ -82,6 +82,74 @@ def _ledger_save(data: dict) -> None:
     fsutil.atomic_write_json(_ledger_file(), data)
 
 
+# Dismissal ledger: terminal rows the user cleared by hand. In-memory registry
+# rows are re-created from lingering progress.json files by task_ingest, so a
+# plain remove() would be undone on the next 0.5s scan. {id: dismissed_ms}, kept
+# on disk so a backend restart doesn't resurrect cleared rows either. An entry
+# only suppresses producer evidence OLDER than the dismissal; a newer file (a
+# fresh run reusing the id) is ingested normally.
+DISMISS_KEEP_S = 7 * 86400
+_DISMISSED: dict | None = None
+
+
+def _dismissed_file():
+    return config.DATA_DIR / "tasks_dismissed.json"
+
+
+def _dismissed_map() -> dict:
+    """Lazy-loaded cache. Caller must hold _LEDGER_LOCK."""
+    global _DISMISSED
+    if _DISMISSED is None:
+        data = fsutil.load_json_guarded(_dismissed_file(), {}, logger=log)
+        raw = data.get("entries") if isinstance(data, dict) else None
+        _DISMISSED = {str(k): int(v) for k, v in (raw or {}).items()
+                      if isinstance(v, (int, float))}
+    return _DISMISSED
+
+
+def dismissed_at(task_id: str) -> int:
+    """Epoch-ms the user dismissed `task_id`, or 0."""
+    with _LEDGER_LOCK:
+        return _dismissed_map().get(task_id, 0)
+
+
+def is_dismissed(task_id: str, evidence_epoch: float) -> bool:
+    """True when the producer evidence (file mtime / _updatedEpoch, seconds)
+    is no newer than the user's dismissal. Undateable evidence (0) counts as
+    not newer — same conservative direction as task_ingest's death guard."""
+    at = dismissed_at(task_id)
+    # 1s slack: file mtimes and our clock aren't the same source, and a real
+    # new run reusing an id is always later than that.
+    return bool(at) and (evidence_epoch or 0) * 1000 <= at + 1000
+
+
+def dismiss(task_id: str) -> str:
+    """User cleared a finished row. Returns "ok" | "missing" | "active".
+    Only TERMINAL rows may be dismissed: a live row has a producer that will
+    keep writing, and hiding it would be a lie about running work."""
+    rec = get(task_id)
+    if rec is None:
+        return "missing"
+    if rec["state"] not in _TERMINAL:
+        return "active"
+    with _LEDGER_LOCK:
+        m = _dismissed_map()
+        now = _now_ms()
+        m[task_id] = now
+        cutoff = now - DISMISS_KEEP_S * 1000
+        for k in [k for k, v in m.items() if v < cutoff]:
+            m.pop(k)
+        _ledger_write_dismissed(m)
+    remove(task_id, notify=True)
+    return "ok"
+
+
+def _ledger_write_dismissed(m: dict) -> None:
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    fsutil.atomic_write_json(_dismissed_file(),
+                             {"schema_version": SCHEMA_VERSION, "entries": dict(m)})
+
+
 def _fanout(msg: dict) -> None:
     """Wake every subscriber with one frame.
 
@@ -305,6 +373,9 @@ def sweep_boot() -> list[dict]:
 
 def reset_for_tests() -> None:
     """Clear process-global state. Tests only."""
+    global _DISMISSED
     with _LOCK:
         _TASKS.clear()
         _SUBSCRIBERS.clear()
+    with _LEDGER_LOCK:
+        _DISMISSED = None

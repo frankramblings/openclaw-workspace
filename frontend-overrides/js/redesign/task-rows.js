@@ -19,6 +19,7 @@
 //      gets nuked and re-injected within the same paint frame.
 
 import { liveTurn } from './live/turn-ref.js';
+import { dismissTask } from './live/task-feed.js';
 
 const CHAT_ACTIVE_ID_LSKEY = 'redesign.chat.activeId';
 
@@ -83,6 +84,7 @@ export function taskRowHtml(task) {
       <span class="task-label shimmer"></span>
       <span class="task-badge"></span>
       <span class="task-oc-spacer"></span>
+      <button type="button" class="task-dismiss" aria-label="Clear" title="Clear" hidden>Clear</button>
     </div>
     <div class="task-bar-wrap">
       <div class="task-fill">
@@ -146,7 +148,7 @@ export function nativeView(rec) {
   if (!rec || (rec.source !== 'taskfile' && rec.source !== 'followup')) return null;
   if (rec.source === 'followup') {
     return {
-      id: rec.id, label: rec.label || rec.id, kind: rec.kind === 'auto' ? 'auto' : 'followup',
+      id: rec.id, _recId: rec.id, label: rec.label || rec.id, kind: rec.kind === 'auto' ? 'auto' : 'followup',
       status: statusFor(rec.state), detail: rec.detail || '',
       error: rec.error || '',
       _sweeperOwned: SWEEPER_OWNED.has(rec.state),
@@ -165,7 +167,7 @@ export function nativeView(rec) {
   const native = (rec.extra && rec.extra.native) || null;
   if (!native || !native.id) return null;
   const sweeperOwned = SWEEPER_OWNED.has(rec.state);
-  const out = { ...native, status: statusFor(rec.state), _sweeperOwned: sweeperOwned,
+  const out = { ...native, _recId: rec.id, status: statusFor(rec.state), _sweeperOwned: sweeperOwned,
                 _recTurnId: rec.turn_id ?? null, _createdMs: rec.created || null };
   out.sessionKey = out.sessionKey || rec.session_key || '';
   // Backstop the error from the registry the same way sessionKey is (a
@@ -294,10 +296,17 @@ function buildRow(task) {
   row.className = 'task-row';
   row.setAttribute('data-task-id', task.id);
   row.innerHTML = taskRowHtml(task);
+  const dismiss = row.querySelector('.task-dismiss');
+  dismiss.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dismissTask(dismiss._taskId);
+  });
   return {
     row,
     refs: {
       label:   row.querySelector('.task-label'),
+      dismiss: row.querySelector('.task-dismiss'),
       badge:   row.querySelector('.task-badge'),
       fill:    row.querySelector('.task-fill'),
       detail:  row.querySelector('.task-detail'),
@@ -327,6 +336,13 @@ function syncRail(row, prog) {
 function paint(refs, row, task) {
   if (refs.label.textContent !== task.label) refs.label.textContent = task.label || task.id;
   refs.label.classList.toggle('shimmer', task.status === 'running');
+
+  // A finished row (done / failed / stopped·outcome-unknown) can be cleared by
+  // hand; a running row never offers it. The id is the REGISTRY id (`_recId`),
+  // which for taskfile rows differs from the producer's native id.
+  const finished = task.status === 'done' || task.status === 'failed' || task.status === 'interrupted';
+  refs.dismiss.hidden = !finished;
+  refs.dismiss._taskId = task._recId || task.id;
 
   const badge = badgeFor(task.status);
   if (refs.badge.textContent !== badge) refs.badge.textContent = badge;

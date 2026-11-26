@@ -8,9 +8,13 @@
 // cycle so a chat re-render can never destroy or duplicate it.
 //
 // UX:
-//   * A stack of slim bars, bottom-right, above the composer. Visible only when
-//     >=1 job exists; auto-collapses ~4s after the last job finishes.
-//   * A header badge "N running" toggles the stack collapsed/expanded.
+//   * A compact "N running" badge lives in the chat header (the .lj-slot span
+//     rendered by the chat head, desktop and mobile). It is part of the layout,
+//     so it never sits on top of other click/touch targets. Visible only when
+//     >=1 job exists; hides ~4s after the last job finishes. On surfaces with no
+//     chat header it falls back to a small fixed top-right pill.
+//   * Tapping the badge opens a dropdown with the job bars, anchored under the
+//     badge. Closed by default; closes on outside tap or Escape.
 //   * Bars for the currently-open chat thread get an accent rail; jobs from
 //     other threads are dimmed but still listed (so Frank always sees every
 //     process, which was the whole point).
@@ -24,7 +28,7 @@ import { subscribeTasks } from './task-feed.js';
 
 const FADE_AFTER_MS = 4000;      // collapse the panel this long after it empties
 
-let els = null;                  // { root, badge, list }
+let els = null;                  // { root (dropdown), badge, list }
 let jobs = [];                   // latest native-shaped job list from the feed
 let emptySince = 0;
 let pollTimer = null;
@@ -77,22 +81,26 @@ function kindIcon(kind) {
 // ---- DOM setup ------------------------------------------------------------
 
 const CSS = `
-#live-jobs{position:fixed;right:16px;bottom:84px;z-index:6000;width:340px;max-width:calc(100vw - 32px);
-  display:none;flex-direction:column;gap:6px;font:13px/1.35 var(--font,system-ui,sans-serif);pointer-events:none}
-#live-jobs.show{display:flex}
-#live-jobs .lj-badge{align-self:flex-end;pointer-events:auto;cursor:pointer;user-select:none;
-  display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;
-  background:var(--panel,rgba(30,30,34,.92));border:1px solid var(--border,rgba(127,127,127,.28));
-  color:var(--text,#e8e8ea);box-shadow:0 4px 16px rgba(0,0,0,.28);backdrop-filter:blur(8px)}
-#live-jobs .lj-badge .lj-dot{width:7px;height:7px;border-radius:50%;background:var(--accent,#5b9dff);
+.lj-slot{display:contents}
+#lj-badge{display:none;flex:none;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;cursor:pointer;
+  user-select:none;-webkit-tap-highlight-color:transparent;font:12px/1.2 var(--font,system-ui,sans-serif);white-space:nowrap;
+  background:transparent;border:1px solid var(--border,var(--bd,rgba(127,127,127,.28)));color:var(--text,var(--fg,#e8e8ea))}
+#lj-badge.on{display:inline-flex}
+#lj-badge.floating{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:10px;z-index:6000;
+  background:var(--panel,rgba(30,30,34,.92));box-shadow:0 4px 16px rgba(0,0,0,.28);backdrop-filter:blur(8px)}
+#lj-badge .lj-dot{width:7px;height:7px;border-radius:50%;background:var(--accent,#5b9dff);
   box-shadow:0 0 0 0 var(--accent,#5b9dff);animation:lj-pulse 1.6s infinite}
-#live-jobs .lj-badge.idle .lj-dot{background:var(--muted,#8a8a90);animation:none}
+#lj-badge.idle .lj-dot{background:var(--muted,#8a8a90);animation:none}
+#lj-badge.open{border-color:var(--accent,#5b9dff)}
 @keyframes lj-pulse{0%{box-shadow:0 0 0 0 rgba(91,157,255,.5)}70%{box-shadow:0 0 0 6px rgba(91,157,255,0)}100%{box-shadow:0 0 0 0 rgba(91,157,255,0)}}
-#live-jobs .lj-list{pointer-events:auto;display:flex;flex-direction:column;gap:6px}
-#live-jobs.collapsed .lj-list{display:none}
-#live-jobs .lj-job{background:var(--panel,rgba(30,30,34,.94));border:1px solid var(--border,rgba(127,127,127,.24));
+#live-jobs{position:fixed;z-index:6000;width:340px;max-width:calc(100vw - 20px);max-height:60vh;overflow-y:auto;
+  display:none;flex-direction:column;gap:6px;font:13px/1.35 var(--font,system-ui,sans-serif);
+  overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#live-jobs.open{display:flex}
+#live-jobs .lj-list{display:flex;flex-direction:column;gap:6px}
+#live-jobs .lj-job{background:var(--panel,rgba(30,30,34,.97));border:1px solid var(--border,rgba(127,127,127,.24));
   border-left:2px solid var(--border,rgba(127,127,127,.24));border-radius:10px;padding:9px 11px;
-  box-shadow:0 4px 16px rgba(0,0,0,.26);backdrop-filter:blur(8px);color:var(--text,#e8e8ea);
+  box-shadow:0 4px 16px rgba(0,0,0,.26);color:var(--text,#e8e8ea);
   transition:opacity .5s ease}
 #live-jobs .lj-job.mine{border-left-color:var(--accent,#5b9dff)}
 #live-jobs .lj-job.done{border-left-color:#3fbf6f}
@@ -116,7 +124,7 @@ const CSS = `
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #live-jobs .lj-meta .lj-detail{flex:1;overflow:hidden;text-overflow:ellipsis}
 #live-jobs .lj-err{color:#e5847e;font-size:11.5px;margin-top:4px;white-space:normal}
-@media (max-width:720px){#live-jobs{right:10px;left:10px;width:auto;bottom:96px}}
+@media (max-width:720px){#lj-badge .lj-word{display:none}#lj-badge{padding:4px 9px}}
 `;
 
 function ensureDom() {
@@ -126,18 +134,82 @@ function ensureDom() {
   style.textContent = CSS;
   document.head.appendChild(style);
 
+  // Dropdown (job bars). Closed by default; anchored under the badge on open.
   const root = document.createElement('div');
   root.id = 'live-jobs';
-  root.innerHTML = `<div class="lj-badge idle"><span class="lj-dot"></span><span class="lj-badge-text">Jobs</span></div><div class="lj-list"></div>`;
+  root.innerHTML = '<div class="lj-list"></div>';
   document.body.appendChild(root);
 
-  const badge = root.querySelector('.lj-badge');
-  badge.addEventListener('click', () => {
-    root.classList.toggle('collapsed');
+  // Badge. Adopted into the header's .lj-slot by placeBadge(); until a slot
+  // exists (or on surfaces without a chat header) it floats top-right.
+  const badge = document.createElement('div');
+  badge.id = 'lj-badge';
+  badge.className = 'idle';
+  badge.setAttribute('role', 'button');
+  badge.setAttribute('tabindex', '0');
+  badge.innerHTML = '<span class="lj-dot"></span><span class="lj-badge-text"><span class="lj-n"></span><span class="lj-word"></span></span>';
+  document.body.appendChild(badge);
+
+  badge.addEventListener('click', (e) => { e.stopPropagation(); setOpen(!root.classList.contains('open')); });
+  badge.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(!root.classList.contains('open')); }
   });
+  document.addEventListener('pointerdown', (e) => {
+    if (!root.classList.contains('open')) return;
+    if (root.contains(e.target) || badge.contains(e.target)) return;
+    setOpen(false);
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
+  window.addEventListener('resize', positionPanel);
 
   els = { root, badge, list: root.querySelector('.lj-list') };
+
+  // The SPA re-renders the header (and its slot) wholesale; re-adopt the badge
+  // whenever a fresh, empty slot shows up. Cheap: one querySelector per batch.
+  if (typeof MutationObserver !== 'undefined') {
+    new MutationObserver(placeBadge).observe(document.body, { childList: true, subtree: true });
+  }
+  placeBadge();
   return els;
+}
+
+function placeBadge() {
+  if (!els) return;
+  const { badge } = els;
+  const slot = document.querySelector('.lj-slot');
+  if (slot) {
+    if (badge.parentNode !== slot) { slot.appendChild(badge); badge.classList.remove('floating'); positionPanel(); }
+  } else if (badge.parentNode !== document.body) {
+    document.body.appendChild(badge);
+    badge.classList.add('floating');
+    positionPanel();
+  } else if (!badge.classList.contains('floating')) {
+    badge.classList.add('floating');
+  }
+}
+
+function setOpen(open) {
+  if (!els) return;
+  els.root.classList.toggle('open', !!open);
+  els.badge.classList.toggle('open', !!open);
+  els.badge.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) positionPanel();
+}
+
+function positionPanel() {
+  if (!els || !els.root.classList.contains('open')) return;
+  const r = els.badge.getBoundingClientRect();
+  const top = Math.round(r.bottom + 8);
+  const st = els.root.style;
+  st.top = `${top}px`;
+  st.bottom = 'auto';
+  if (window.innerWidth <= 720) {
+    st.left = '10px'; st.right = '10px'; st.width = 'auto';
+  } else {
+    st.left = 'auto'; st.width = '';
+    st.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+  }
+  st.maxHeight = `${Math.max(160, window.innerHeight - top - 16)}px`;
 }
 
 // ---- render ---------------------------------------------------------------
@@ -230,9 +302,8 @@ function render() {
   if (has) {
     emptySince = 0;
     if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = null; }
-    root.classList.add('show');
-    root.classList.remove('fade-hide');
-  } else if (root.classList.contains('show')) {
+    badge.classList.add('on');
+  } else if (badge.classList.contains('on')) {
     // Once the job list empties out, nothing necessarily calls render() again
     // (subscribeTasks only re-fires on a real feed change, and the registry's
     // own prune timer only notifies when pruning actually changes the map —
@@ -244,7 +315,8 @@ function render() {
     const d = fadeDecision({ emptySince, now: Date.now(), hasTimer: !!fadeTimer });
     emptySince = d.emptySince;
     if (d.hide) {
-      root.classList.remove('show');
+      badge.classList.remove('on');
+      setOpen(false);
       if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = null; }
     } else if (d.scheduleMs != null) {
       fadeTimer = setTimeout(() => { fadeTimer = null; render(); }, d.scheduleMs);
@@ -254,8 +326,11 @@ function render() {
 
   const n = running.length;
   badge.classList.toggle('idle', n === 0);
-  const txt = badge.querySelector('.lj-badge-text');
-  txt.textContent = n > 0 ? `${n} running` : (has ? 'Jobs done' : 'Jobs');
+  badge.querySelector('.lj-n').textContent = n > 0 ? String(n) : (has ? '\u2713' : '');
+  badge.querySelector('.lj-word').textContent = n > 0 ? ' running' : (has ? ' Jobs done' : 'Jobs');
+  badge.setAttribute('aria-label', n > 0 ? `${n} running. Show jobs` : 'Jobs finished. Show jobs');
+  placeBadge();
+  positionPanel();
 
   const cur = currentThread();
   const byId = new Map(jobs.map((j) => [j.id, j]));

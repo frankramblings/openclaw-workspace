@@ -260,6 +260,8 @@ def scan_once() -> None:
             if _stale_terminal(native, updated_epoch, now):
                 continue
             tid = f"job:{native['id']}"
+            if task_registry.is_dismissed(tid, updated_epoch):
+                continue        # user cleared this row; file predates that
             seen.add(tid)
             _upsert_native(tid, native, updated_epoch, now, session_key=None)
 
@@ -285,6 +287,8 @@ def scan_once() -> None:
                         not has_pid and age > PIDLESS_RUNNING_MAX_AGE_S):
                     continue
             tid = f"taskfile:{native['id']}"
+            if task_registry.is_dismissed(tid, mtime):
+                continue        # user cleared this row; file predates that
             session_key = native.get("sessionKey") or None
             row_id = task_merge.target_for(native, session_key)
             if row_id:

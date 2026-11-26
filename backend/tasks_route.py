@@ -66,3 +66,15 @@ async def tasks_stream():
     return StreamingResponse(_stream_gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache",
                                       "X-Accel-Buffering": "no"})
+
+
+@router.post("/api/tasks/{task_id:path}/dismiss")
+async def task_dismiss(task_id: str):
+    """Clear a FINISHED row (done / failed / stopped·outcome-unknown) from every
+    client. Live rows are refused — they still have a producer."""
+    result = task_registry.dismiss(task_id)
+    if result == "missing":
+        return JSONResponse({"ok": False, "detail": "no such task"}, status_code=404)
+    if result == "active":
+        return JSONResponse({"ok": False, "detail": "task is still running"}, status_code=409)
+    return {"ok": True}

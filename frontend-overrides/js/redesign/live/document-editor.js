@@ -724,6 +724,7 @@ async function ensureEditor() {
   // edge. Splitting keeps row 1's fixed content near 210px, so the title
   // absorbs the rest and Close is always inside the dock.
   const head = document.createElement('div');
+  head.className = 'oc-doc-head';
   head.style.cssText = 'display:flex;align-items:center;gap:8px;padding:10px 16px 8px;flex:none;min-width:0';
 
   const tools = document.createElement('div');
@@ -737,6 +738,7 @@ async function ensureEditor() {
 
   titleEl = document.createElement('input');
   titleEl.placeholder = 'Untitled document';
+  titleEl.className = 'oc-doc-title';
   titleEl.style.cssText = 'flex:1;min-width:0;background:transparent;border:none;outline:none;color:var(--fg,#e8eaed);font-size:16px;font-weight:600;font-family:var(--sans,sans-serif)';
   titleEl.addEventListener('input', () => { const d = docState(); if (d) d.title = titleEl.value; markDirty(); });
 
@@ -814,11 +816,13 @@ async function ensureEditor() {
 
   saveBtn = document.createElement('button');
   saveBtn.textContent = 'Save';
+  saveBtn.className = 'oc-doc-save';
   saveBtn.style.cssText = 'height:30px;padding:0 14px;border-radius:8px;border:1px solid var(--border,#2a2d33);background:var(--teal,#4fe3d1);color:#06231f;font-weight:600;cursor:pointer;flex:none';
   saveBtn.onclick = () => { if (runtime.actions && runtime.actions.saveDoc) runtime.actions.saveDoc(); };
 
   const closeBtn = document.createElement('button');
   closeBtn.textContent = '✕';
+  closeBtn.className = 'oc-doc-close';
   closeBtn.title = 'Close (saves first)';
   closeBtn.style.cssText = 'height:30px;width:32px;border-radius:8px;border:1px solid var(--border,#2a2d33);background:transparent;color:var(--faint,#8a8f98);cursor:pointer;flex:none';
   closeBtn.onclick = () => { if (runtime.actions && runtime.actions.closeDoc) runtime.actions.closeDoc(); };

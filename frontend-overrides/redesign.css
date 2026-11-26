@@ -1357,10 +1357,80 @@ pre.diff .meta { color: var(--faint, #8a94a6); }
 .set-proposal .set-proposal-samples{flex-basis:100%;font-size:12px;margin-top:2px}
 .set-btn.primary{border-color:var(--accent)}
 
-/* Desktop sidebar row budget: "Show more" row (surfaces.js convListParts). */
+/* Document editor on the mobile shell. The dock is a position:fixed full-screen
+   overlay; without these rules it ignored the iOS status-bar inset (Save/Close
+   sat under the clock), used 100vw (wider than the visual viewport once iOS
+   focus-zoomed), and had 30px tap targets. Everything is scoped to
+   html.shell-mobile so the desktop dock is untouched. Inline styles in
+   document-editor.js carry the base look, hence !important. */
+html.shell-mobile .oc-doc-overlay{
+  left:0 !important;right:0 !important;width:100% !important;max-width:100% !important;
+  border-left:none !important;box-shadow:none !important;overflow-x:hidden;
+  overscroll-behavior:contain;
+}
+html.shell-mobile .oc-doc-head{
+  padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px !important;gap:10px !important;
+  background:var(--bg,#15161a);
+}
+html.shell-mobile .oc-doc-save{height:44px !important;min-width:64px;padding:0 18px !important;font-size:15px}
+html.shell-mobile .oc-doc-close{height:44px !important;width:44px !important;font-size:18px}
+html.shell-mobile .oc-doc-title{font-size:17px !important;min-width:0}
+html.shell-mobile .oc-doc-tools{padding:0 12px 10px !important}
+html.shell-mobile .oc-doc-tools button,html.shell-mobile .oc-ai-kebab{min-height:36px}
+html.shell-mobile .oc-ai-kebab{width:44px !important;height:44px !important;font-size:18px}
+/* iOS zooms the page on focus of any field under 16px and never zooms back,
+   which is what pushed Save/Close off-screen. Keep editor fields at 16px. */
+html.shell-mobile .oc-doc-overlay input,
+html.shell-mobile .oc-doc-overlay textarea,
+html.shell-mobile .oc-doc-overlay .ProseMirror,
+html.shell-mobile .oc-doc-overlay .toastui-editor-contents,
+html.shell-mobile .oc-doc-overlay .toastui-editor-md-container .ProseMirror{font-size:16px !important}
+html.shell-mobile .oc-doc-overlay .toastui-editor-defaultUI-toolbar{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch}
+html.shell-mobile .oc-doc-overlay .toastui-editor-defaultUI{padding-bottom:env(safe-area-inset-bottom,0px)}
+
+/* Desktop sidebar row budget: "Show more" row (surfaces.js convListBody). */
 .conv-showmore { cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 10px 14px; padding: 8px 10px; border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: 8px; font-size: 12px; color: var(--muted, var(--faint)); }
 .conv-showmore:hover { background: var(--hover, rgba(255,255,255,.05)); }
 
+/* =============================================================================
+   IPAD / TOUCH — desktop shell (the wide layout also runs on iPadOS windows)
+   Scoped to html.shell-desktop + coarse pointer so mouse users on a Mac see no
+   change, and to the desktop shell so mobile.css keeps owning the phone layout.
+   - The shell ran under the iPadOS status bar (viewport-fit=cover +
+     black-translucent): the clock painted over the avatar. Pad by the inset.
+   - Header/rail/reveal controls were 22-32px; Apple's floor is 44pt.
+   ========================================================================== */
+html.shell-desktop .oc-app{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+@media (pointer:coarse){
+  html.shell-desktop .oc-app{height:100dvh}
+  /* headers */
+  html.shell-desktop .chat-head,
+  html.shell-desktop .oc-head,
+  html.shell-desktop .comp-tabs{height:58px}
+  html.shell-desktop .chat-head .icon-btn{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:22px !important}
+  html.shell-desktop .comp-tab{height:40px;padding:0 14px}
+  /* left rail */
+  html.shell-desktop .oc-rail-head{min-height:44px}
+  html.shell-desktop .oc-avatar-28{width:40px;height:40px;border-radius:10px}
+  html.shell-desktop .oc-rail-collapse{width:40px;height:40px}
+  html.shell-desktop .ocnav{padding:12px 11px}
+  html.shell-desktop .oc-rail.collapsed{width:68px}
+  /* conversation list */
+  html.shell-desktop .new-conv,
+  html.shell-desktop .list-collapse,
+  html.shell-desktop .list-reveal{height:44px}
+  html.shell-desktop .list-collapse,
+  html.shell-desktop .list-reveal{width:44px}
+  html.shell-desktop .chat-list-collapsed{width:64px}
+  html.shell-desktop .oc-search{min-height:44px}
+  html.shell-desktop .chat-list-top button[data-act="cycleSessionSort"]{font-size:13px !important;padding:10px 6px !important}
+  html.shell-desktop .conv-row{padding:11px 9px}
+  html.shell-desktop .conv-kebab{width:36px;height:36px;opacity:1}
+  /* right-hand reveal strip */
+  html.shell-desktop .comp-reveal{width:60px;gap:8px;padding:12px 0}
+  html.shell-desktop .reveal-btn,
+  html.shell-desktop .reveal-icon{width:44px;height:44px;border-radius:11px}
+}
 /* ---- Approval Inbox (approvals-view.js) ----------------------------------
    Reuses the inbox card frame; only the chips, draft block and history rows
    are new. Agent text is escaped upstream; nothing here renders markup.

@@ -69,6 +69,13 @@ STALL_S = 30
 # restart-surviving stalled/running row. Not applied to tmp/jobs — the old
 # jobs.py read path never dropped stale running jobs, so that stays as-is.
 RUNNING_MAX_AGE_S = 24 * 3600
+# A "running" taskfile that publishes NO pid has nothing the liveness sweeper
+# can ever confirm dead, so without a tighter cap it sits as a stalled
+# "no update in 4h" ghost until the 24h cap. Past this quiet time it is dropped
+# the same way (the vanished-file pass marks an existing row `interrupted`,
+# which then ages out in RETAIN_TERMINAL_S). Rows WITH a pid keep the 24h cap:
+# the sweeper confirms their death directly.
+PIDLESS_RUNNING_MAX_AGE_S = 60 * 60
 
 
 def _jobs_dir():
@@ -271,9 +278,12 @@ def scan_once() -> None:
                 continue
             if _stale_terminal(native, mtime, now):
                 continue
-            if (normalize_terminal(native.get("status")) is None
-                    and now - mtime > RUNNING_MAX_AGE_S):
-                continue
+            if normalize_terminal(native.get("status")) is None:
+                age = now - mtime
+                has_pid = str(native.get("pid") or "").isdigit()
+                if age > RUNNING_MAX_AGE_S or (
+                        not has_pid and age > PIDLESS_RUNNING_MAX_AGE_S):
+                    continue
             tid = f"taskfile:{native['id']}"
             session_key = native.get("sessionKey") or None
             row_id = task_merge.target_for(native, session_key)

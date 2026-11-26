@@ -142,6 +142,47 @@ def test_stale_running_taskfile_ignored(tmp_path):
     assert task_registry.get("taskfile:ghost") is None
 
 
+def _taskfile(name, age_s, **extra):
+    import json as _json
+    import os
+    d = task_ingest._taskfiles_dir() / name
+    d.mkdir()
+    pj = d / "progress.json"
+    pj.write_text(_json.dumps({"id": name, "label": name, "status": "running", **extra}))
+    old = time.time() - age_s
+    os.utime(pj, (old, old))
+
+
+def test_pidless_running_taskfile_expires_after_an_hour(tmp_path):
+    _taskfile("pidless-old", task_ingest.PIDLESS_RUNNING_MAX_AGE_S + 60)
+    task_ingest.scan_once()
+    assert task_registry.get("taskfile:pidless-old") is None
+
+
+def test_pidless_running_taskfile_kept_inside_the_window(tmp_path):
+    _taskfile("pidless-fresh", 600)
+    task_ingest.scan_once()
+    assert task_registry.get("taskfile:pidless-fresh") is not None
+
+
+def test_pidded_running_taskfile_keeps_the_long_cap(tmp_path):
+    _taskfile("pidded-old", task_ingest.PIDLESS_RUNNING_MAX_AGE_S + 60, pid=1)
+    task_ingest.scan_once()
+    assert task_registry.get("taskfile:pidded-old") is not None
+
+
+def test_existing_pidless_row_goes_interrupted_when_it_ages_out(tmp_path):
+    import os
+    _taskfile("pidless-live", 10)
+    task_ingest.scan_once()
+    assert task_registry.get("taskfile:pidless-live")["state"] in ("running", "stalled")
+    pj = task_ingest._taskfiles_dir() / "pidless-live" / "progress.json"
+    old = time.time() - task_ingest.PIDLESS_RUNNING_MAX_AGE_S - 60
+    os.utime(pj, (old, old))
+    task_ingest.scan_once()
+    assert task_registry.get("taskfile:pidless-live")["state"] == "interrupted"
+
+
 from backend.task_ingest import _state_for, normalize_terminal
 
 

@@ -27,7 +27,7 @@ from pathlib import Path
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
 
-from . import chat_turn, config, sessions_store
+from . import chat_turn, config, projects_store, sessions_store
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -40,6 +40,22 @@ NOW_FILE = Path.home() / ".openclaw/workspace-siri/NOW.md"
 NOW_MAX_AGE_S = 45 * 60
 GATEWAY_TIMEOUT_S = 110
 FALLBACK_REPLY = "Gary didn't answer. Try again in a minute."
+
+# Quiet sources: voice devices whose threads should not crowd the sidebar. Each
+# thread is filed into an ARCHIVED project (hidden from every list, still
+# searchable, browsable from Settings > Projects) and never gets an unread dot.
+QUIET_SOURCES = {
+    "garydot": {"placeholder": "🔊 Gary Dot", "prefix": "🔊 Gary Dot · ", "project": "Gary Dot"},
+}
+
+
+def _quiet_project_id(name: str) -> str | None:
+    try:
+        p = projects_store.find_by_name(name) or projects_store.create(name, archived=True)
+        return p.get("id")
+    except Exception as e:  # noqa: BLE001 - filing is best effort, never block a reply
+        log.warning("siri quiet project %r unavailable: %s", name, e)
+        return None
 
 _CONTEXT_RE = re.compile(
     r"\A(?:\[[^\]\n]{0,60}\]\s*)?\[Siri context[^\]\n]*\].*?Frank said:\s*", re.S)
@@ -144,7 +160,7 @@ def _spawn(coro) -> None:
     t.add_done_callback(_TASKS.discard)
 
 
-async def _upgrade_title(sid: str, text: str, provisional: str) -> None:
+async def _upgrade_title(sid: str, text: str, provisional: str, prefix: str = TITLE_PREFIX) -> None:
     """Swap the snippet title for the app's AI topic title when the titler answers.
     Never raises; if the titler is down (e.g. its local model is wedged) the
     snippet title simply stays."""
@@ -155,7 +171,7 @@ async def _upgrade_title(sid: str, text: str, provisional: str) -> None:
         return
     rec = sessions_store.get(sid)
     if title and rec and (rec.get("name") or "").strip() == provisional:
-        sessions_store.update(sid, name=TITLE_PREFIX + title, touch=False)
+        sessions_store.update(sid, name=prefix + title, touch=False)
 
 
 # --- routes --------------------------------------------------------------------
@@ -170,12 +186,20 @@ async def siri_ask(payload: dict = Body(default=None)):
     if not text:
         return JSONResponse(status_code=400, content={"ok": False, "reply": "I didn't catch that.", "thread": ""})
 
+    quiet = QUIET_SOURCES.get(str(payload.get("source") or "").strip().lower())
+    placeholder = quiet["placeholder"] if quiet else PLACEHOLDER
+    prefix = quiet["prefix"] if quiet else TITLE_PREFIX
+
     sid = str(payload.get("thread") or "").strip()
     rec = sessions_store.get(sid) if sid else None
     created = rec is None
     if created:
-        rec = sessions_store.create(name=PLACEHOLDER, agent=agent)
+        rec = sessions_store.create(name=placeholder, agent=agent)
         sid = rec["id"]
+        if quiet:
+            pid = _quiet_project_id(quiet["project"])
+            if pid:
+                sessions_store.update(sid, folder=pid, touch=False)
 
     t0 = time.time()
     ok, err = True, ""
@@ -188,14 +212,16 @@ async def siri_ask(payload: dict = Body(default=None)):
     ms = int((time.time() - t0) * 1000)
 
     # Surface the thread: bump `updated`, show the unread dot until Frank opens it.
-    sessions_store.update(sid, unread=True)
-    if ok and (rec.get("name") or "").strip() == PLACEHOLDER:
+    # Quiet sources stay filed away with no dot.
+    sessions_store.update(sid, unread=not quiet)
+    if ok and (rec.get("name") or "").strip() == placeholder:
         snippet = chat_turn._first_chars_title(text, 40)
         if snippet:
-            prov = TITLE_PREFIX + snippet
+            prov = prefix + snippet
             sessions_store.update(sid, name=prov, touch=False)
-            _spawn(_upgrade_title(sid, text, prov))
+            _spawn(_upgrade_title(sid, text, prov, prefix))
     _log({"ts": int(time.time()), "thread": sid, "agent": agent, "new": created, "ok": ok,
+          "source": "garydot" if quiet else "siri",
           "ms": ms, "in_chars": len(text), "out_chars": len(reply), "err": err})
     return {"ok": ok, "thread": sid, "reply": reply}
 

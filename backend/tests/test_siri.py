@@ -103,3 +103,20 @@ def test_sweep_archives_only_stale_unopened_siri_threads():
     assert not sessions_store.get(opened)["archived"]
     assert not sessions_store.get(starred)["archived"]
     assert not sessions_store.get(plain)["archived"]
+
+
+def test_quiet_source_files_into_archived_project_without_unread(_stub):
+    from backend import projects_store
+    first = client.post("/api/siri/ask", json={"text": "who played bass on taxman", "source": "garydot"}).json()
+    rec = sessions_store.get(first["thread"])
+    proj = projects_store.find_by_name("Gary Dot")
+    assert proj and proj["archived"] is True
+    assert rec["folder"] == proj["id"] and rec["unread"] is False
+    assert rec["name"].startswith("🔊 Gary Dot · ")
+    second = client.post("/api/siri/ask", json={"text": "and drums?", "thread": first["thread"], "source": "garydot"}).json()
+    assert second["thread"] == first["thread"]
+    assert sessions_store.get(first["thread"])["unread"] is False
+    # a second Dot conversation reuses the same project
+    other = client.post("/api/siri/ask", json={"text": "time?", "source": "garydot"}).json()
+    assert sessions_store.get(other["thread"])["folder"] == proj["id"]
+    assert len([p for p in projects_store.list_projects() if p["name"] == "Gary Dot"]) == 1

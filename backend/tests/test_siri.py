@@ -112,7 +112,7 @@ def test_quiet_source_files_into_archived_project_without_unread(_stub):
     proj = projects_store.find_by_name("Gary Dot")
     assert proj and proj["archived"] is True
     assert rec["folder"] == proj["id"] and rec["unread"] is False
-    assert rec["name"].startswith("🔊 Gary Dot · ")
+    assert rec["name"].startswith("🔊 Dot · ")
     second = client.post("/api/siri/ask", json={"text": "and drums?", "thread": first["thread"], "source": "garydot"}).json()
     assert second["thread"] == first["thread"]
     assert sessions_store.get(first["thread"])["unread"] is False

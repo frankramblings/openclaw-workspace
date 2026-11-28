@@ -45,7 +45,7 @@ FALLBACK_REPLY = "Gary didn't answer. Try again in a minute."
 # thread is filed into an ARCHIVED project (hidden from every list, still
 # searchable, browsable from Settings > Projects) and never gets an unread dot.
 QUIET_SOURCES = {
-    "garydot": {"placeholder": "🔊 Gary Dot", "prefix": "🔊 Gary Dot · ", "project": "Gary Dot"},
+    "garydot": {"placeholder": "🔊 Dot", "prefix": "🔊 Dot · ", "project": "Gary Dot"},
 }
 
 

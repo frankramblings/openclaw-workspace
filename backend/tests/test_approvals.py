@@ -311,3 +311,46 @@ class _Fake:
 
 async def _no_sleep(_s):
     return None
+
+
+# --- bin/approval inbox URL: derived from this box, never hardcoded -----------
+def _load_cli():
+    import importlib.machinery
+    import importlib.util
+    import pathlib
+
+    path = pathlib.Path(__file__).resolve().parents[2] / "bin" / "approval"
+    loader = importlib.machinery.SourceFileLoader("approval_cli", str(path))
+    spec = importlib.util.spec_from_loader("approval_cli", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def test_inbox_url_uses_this_boxes_tailnet_name(monkeypatch):
+    cli = _load_cli()
+    monkeypatch.delenv("APPROVAL_INBOX_URL", raising=False)
+
+    class Done:
+        stdout = '{"Self": {"DNSName": "box.example-net.ts.net."}}'
+
+    monkeypatch.setattr(cli.subprocess, "run", lambda *a, **k: Done())
+    assert cli.inbox_url() == "https://box.example-net.ts.net:8443/#approvals"
+
+
+def test_inbox_url_without_tailscale_falls_back_to_hostname_not_localhost(monkeypatch):
+    cli = _load_cli()
+    monkeypatch.delenv("APPROVAL_INBOX_URL", raising=False)
+
+    def missing(*a, **k):
+        raise FileNotFoundError("tailscale")
+
+    monkeypatch.setattr(cli.subprocess, "run", missing)
+    monkeypatch.setattr(cli.socket, "gethostname", lambda: "box")
+    assert cli.inbox_url() == "https://box:8443/#approvals"
+
+
+def test_inbox_url_env_override_wins(monkeypatch):
+    cli = _load_cli()
+    monkeypatch.setenv("APPROVAL_INBOX_URL", "https://other.example:1/")
+    assert cli.inbox_url() == "https://other.example:1/#approvals"

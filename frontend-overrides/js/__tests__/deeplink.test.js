@@ -360,7 +360,7 @@ test('filePlanFields: ~/ and vault-absolute paths resolve like a file chip', () 
     { filePath: 'meetings/x.md', fileRoot: 'home' });
   assert.deepEqual(filePlanFields(new URLSearchParams('q=~/.openclaw/workspace/docs/y.md')),
     { filePath: 'docs/y.md', fileRoot: 'workspace' });
-  assert.deepEqual(filePlanFields(new URLSearchParams('q=/home/frank/.openclaw/workspace/docs/y.md')),
+  assert.deepEqual(filePlanFields(new URLSearchParams('q=/srv/someone/.openclaw/workspace/docs/y.md')),
     { filePath: 'docs/y.md', fileRoot: 'workspace' });
 });
 

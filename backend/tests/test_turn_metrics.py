@@ -14,12 +14,6 @@ from backend.app import app
 
 
 @pytest.fixture(autouse=True)
-def _isolated_data_dir(tmp_path, monkeypatch):
-    """Keep test turns out of the real .data/turn_timings.jsonl."""
-    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
-
-
-@pytest.fixture(autouse=True)
 def _no_auto_extract(monkeypatch):
     async def fake_extract(session_key):
         return None

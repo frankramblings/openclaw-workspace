@@ -10,11 +10,6 @@ from backend import bridge, config, terminals
 from backend.app import app
 
 
-@pytest.fixture(autouse=True)
-def _isolated_data_dir(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
-
-
 def test_mention_token_is_expanded_before_the_brain_sees_it(vault_notes, monkeypatch):
     vault_notes(note_id="n1", title="Groceries", body="Milk, eggs.\n")
     sent = {}

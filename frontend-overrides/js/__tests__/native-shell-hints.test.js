@@ -7,7 +7,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert';
 
 async function loadJsdom() {
-  for (const spec of ['jsdom', '/home/frank/code/openclaw/node_modules/jsdom/lib/api.js']) {
+  for (const spec of ['jsdom', `${process.env.HOME}/code/openclaw/node_modules/jsdom/lib/api.js`]) {
     try { return (await import(spec)).JSDOM; } catch (_) { /* try next */ }
   }
   return null;

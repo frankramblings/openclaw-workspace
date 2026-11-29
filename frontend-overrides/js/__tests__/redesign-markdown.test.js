@@ -277,8 +277,8 @@ test('autolink: bare https URL becomes a clickable anchor', () => {
 });
 
 test('autolink: :port URL links whole, not hijacked by the file-path linker', () => {
-  const html = inline('ID 1 (25s) — http://naboo.bicolor-triceratops.ts.net:8011/jingles/ytid-1.mp3');
-  assert.match(html, A('http://naboo.bicolor-triceratops.ts.net:8011/jingles/ytid-1.mp3'));
+  const html = inline('ID 1 (25s) — http://box.example-net.ts.net:8011/jingles/ytid-1.mp3');
+  assert.match(html, A('http://box.example-net.ts.net:8011/jingles/ytid-1.mp3'));
   assert.doesNotMatch(html, /file-link/);
 });
 

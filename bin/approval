@@ -25,6 +25,8 @@ import argparse
 import getpass
 import json
 import os
+import socket
+import subprocess
 import sys
 import time
 import urllib.error
@@ -33,9 +35,8 @@ import urllib.request
 EXIT = {"approved": 0, "executed": 0, "pending": 10, "rejected": 11,
         "expired": 12, "failed": 13}
 POLL_S = 3
-# Same convention as bin/share: a hardcoded tailnet origin, overridable by env.
 # `tailscale serve status` maps this port to the workspace on 127.0.0.1:8800.
-DEFAULT_INBOX_URL = "https://naboo.bicolor-triceratops.ts.net:8443"
+INBOX_PORT = 8443
 
 
 def _token():
@@ -65,8 +66,20 @@ def call(base, method, path, body=None, timeout=15):
         return 0, None
 
 
+def default_inbox_origin():
+    """This box's tailnet origin; the bare hostname if Tailscale cannot say."""
+    try:
+        done = subprocess.run(["tailscale", "status", "--json"], capture_output=True,
+                              text=True, timeout=5)
+        name = json.loads(done.stdout)["Self"]["DNSName"].rstrip(".")
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
+        name = ""
+    return f"https://{name or socket.gethostname()}:{INBOX_PORT}"
+
+
 def inbox_url():
-    return os.environ.get("APPROVAL_INBOX_URL", DEFAULT_INBOX_URL).rstrip("/") + "/#approvals"
+    origin = os.environ.get("APPROVAL_INBOX_URL") or default_inbox_origin()
+    return origin.rstrip("/") + "/#approvals"
 
 
 def read_draft_text(spec):

@@ -11,6 +11,12 @@ This milestone (branch `v2-installable`) makes the workspace a first-class
 installable product that any OpenClaw user can run against their own gateway,
 not just the original maintainer's setup.
 
+### Test isolation and publish gate (2026-11-28)
+
+- Four test modules no longer override the shared isolation fixture (they scanned
+  real directories and wrote to the live session store); a guard test prevents it.
+- `bin/approval` derives its inbox URL from this machine's tailnet name.
+
 ### Native steering on gateway 2026.11 (2026-11-28)
 
 - Steering is detected as available when the gateway's Claude CLI runtime has its

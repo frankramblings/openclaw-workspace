@@ -11,11 +11,6 @@ from backend import bridge, config, sessions_store, websearch
 from backend.app import app
 
 
-@pytest.fixture(autouse=True)
-def _isolated_data_dir(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
-
-
 @pytest.fixture
 def _isolated_branch_context_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENCLAW_BRANCH_CONTEXT_DIR", str(tmp_path / "branch_context"))

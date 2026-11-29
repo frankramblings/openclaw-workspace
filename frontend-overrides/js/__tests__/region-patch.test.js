@@ -11,7 +11,7 @@ import { renderChatListParts } from '../redesign/surfaces.js';
 import { buildThreadGroups } from '../redesign/thread-groups.js';
 
 async function loadJsdom() {
-  for (const spec of ['jsdom', '/home/frank/code/openclaw/node_modules/jsdom/lib/api.js']) {
+  for (const spec of ['jsdom', `${process.env.HOME}/code/openclaw/node_modules/jsdom/lib/api.js`]) {
     try { return (await import(spec)).JSDOM; } catch (_) { /* try next */ }
   }
   return null;

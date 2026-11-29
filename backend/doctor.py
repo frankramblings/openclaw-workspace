@@ -102,7 +102,7 @@ def _check_steer_patch() -> dict:
     doctor run fail (scripts/doctor.sh exit 1 on every fresh install). The
     FAIL line + hint still print; summarize() ignores it for the top-level ok."""
     if steer.patch_present():
-        check = _ok("steer_patch", "claude-cli steer patch present")
+        check = _ok("steer_patch", "claude-cli steering available")
     else:
         check = _fail("steer_patch",
                       "claude-cli steer patch missing: run deploy/gateway-patches/"

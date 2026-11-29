@@ -1178,7 +1178,7 @@ async def steer_chat(session_id: str, message: str = Form(...),
     if not steer.patch_present():
         return JSONResponse(status_code=409, content={
             "ok": False, "reason": "steer_unavailable",
-            "detail": "gateway steer patch not installed"})
+            "detail": "gateway cannot steer (no native support or patch)"})
     try:
         ack = await bridge.steer_turn(session_key, text)
     except Exception as exc:  # noqa: BLE001 - surface the gateway failure honestly

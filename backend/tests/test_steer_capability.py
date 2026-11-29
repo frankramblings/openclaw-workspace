@@ -100,3 +100,20 @@ def test_v2_absent_on_a_stock_bundle(tmp_path):
 def test_legacy_bundle_still_detected(tmp_path):
     """Older installs still run the v1 patch; both shapes count."""
     assert steer.patch_present(_dist(tmp_path, ANCHORED)) is True
+
+
+# --- native: gateway 2026.11+ ships claude-cli steering, no patch needed -----
+NATIVE_CLI = ("async function* executeClaudeCli(e){await r.send(createUserInput(e));"
+              "e.registerMessageInjection?.({isAvailable:()=>canInjectInput(a,s),"
+              "queueMessage:(e,t,n)=>injectInput(a,s,e,t,n)})}\n")
+
+
+def test_native_input_sink_counts_without_any_patch(tmp_path):
+    d = _dist_v2(tmp_path, cli=NATIVE_CLI, builtin="function unrelated() {}\n")
+    assert steer.patch_present(d) is True
+
+
+def test_doctor_hint_does_not_depend_on_a_patch_marker(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENCLAW_DIST_DIR", _dist_v2(
+        tmp_path, cli=NATIVE_CLI, builtin="function unrelated() {}\n"))
+    assert steer.capability() == {"available": True, "reason": "", "hint": ""}

@@ -1,9 +1,13 @@
-"""Is real steering available? Two gates: the gateway bundle carries a
-claude-cli steer patch, and the session runs on claude-cli. Everything else
+"""Is real steering available? Two gates: the gateway bundle can inject into a
+running claude-cli turn, and the session runs on claude-cli. Everything else
 keeps the client-side queue, so a message can never be swallowed by a
 gateway-initiated follow-up run that the bridge is not relaying.
 
-Two bundle shapes count, because the 2026.9.3 gateway update moved the seam:
+Three bundle shapes count:
+
+  native (2026.11+) - the bundled Claude CLI runtime offers its own input sink
+     (`registerMessageInjection`). No patch. Live-fired on 2026.11.11: a steer
+     sent during a tool call was answered inside the same turn.
 
   v2 (2026.9.3+, deploy/gateway-patches/claude-cli-steer2.py) - claude-cli is
      an agent RUNTIME inside the embedded run. Both halves must be present:
@@ -22,6 +26,9 @@ import time
 DEFAULT_DIST = "/usr/lib/node_modules/openclaw/dist"
 MARKER = "/*CLI_STEER*/"
 NEEDLE = "async function runClaudeLiveSessionTurn"
+# native: the runtime registers its own mid-turn input sink.
+NATIVE_FILE = "extensions/anthropic/cli.runtime.js"
+NATIVE_NEEDLE = "registerMessageInjection"
 # v2: (glob, needle that proves THIS edit landed). Both are required.
 MARKER2 = "/*CLI_STEER2*/"
 V2_EDITS = (
@@ -49,6 +56,11 @@ def _read(path: str) -> str | None:
         return None
 
 
+def _scan_native(dist_dir: str) -> bool:
+    body = _read(os.path.join(dist_dir, NATIVE_FILE))
+    return bool(body) and NATIVE_NEEDLE in body
+
+
 def _scan_v2(dist_dir: str) -> bool:
     """Every v2 edit is in place (see V2_EDITS)."""
     for pattern, needle in V2_EDITS:
@@ -72,7 +84,7 @@ def _scan_v1(dist_dir: str) -> bool:
 
 
 def _scan(dist_dir: str) -> bool:
-    return _scan_v2(dist_dir) or _scan_v1(dist_dir)
+    return _scan_native(dist_dir) or _scan_v2(dist_dir) or _scan_v1(dist_dir)
 
 
 def patch_present(dist_dir: str | None = None) -> bool:
@@ -90,8 +102,8 @@ def capability() -> dict:
     if patch_present():
         return {"available": True, "reason": "", "hint": ""}
     return {"available": False,
-            "reason": "gateway patch not installed",
-            "hint": "see deploy/gateway-patches/README.md (claude-cli-steer2.py)"}
+            "reason": "no native steering or gateway patch",
+            "hint": "see deploy/gateway-patches/README.md"}
 
 
 def session_can_steer(rec: dict | None) -> bool:

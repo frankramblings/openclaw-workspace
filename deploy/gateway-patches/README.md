@@ -1,5 +1,10 @@
 # Gateway patches
 
+**Gateway 2026.11+: do not install either steer patch.** Claude CLI steering is
+built in (`docs/concepts/queue-steering.md` in the install). `backend/steer.py`
+detects it. Remove the `claude-cli-steer2.conf` drop-in if present. The notes
+below apply to older gateways only.
+
 Reapply-safe edits to the root-owned OpenClaw dist bundle. Each script globs
 the dist dir, requires exactly one unpatched anchor, is idempotent, and never
 exits non-zero so it can run as a gateway `ExecStartPre`.

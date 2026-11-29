@@ -52,10 +52,11 @@ regardless of its release tag.
 
 A message sent while a claude-cli turn is running is injected into that turn:
 `POST /api/chat/steer/{id}` → `chat.send` on the active session → the gateway's
-steer queue → (patched) claude-cli reply handle `queueMessage` → Claude Code
-stdin, delivered after the current tool result. The patch lives in
-`deploy/gateway-patches/`; `GET /api/capabilities` reports `steer` only when the
-running bundle carries it. Sessions on other runtimes keep the client-side queue.
+steer queue → the Claude CLI runtime's input sink → Claude Code stdin,
+delivered after the current tool result. Gateway 2026.11+ does this natively;
+older gateways need a patch from `deploy/gateway-patches/`. `GET
+/api/capabilities` reports `steer` only when the running bundle can do it.
+Sessions on other runtimes keep the client-side queue.
 
 ## The app (`backend/app.py`)
 

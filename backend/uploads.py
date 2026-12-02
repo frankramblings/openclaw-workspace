@@ -7,10 +7,11 @@ the agent vault, so the agent can see them too). The frontend uploads a
 """
 from __future__ import annotations
 
-import json
+import logging
 import mimetypes
 import os
 import re
+import sqlite3
 import tempfile
 from pathlib import Path
 
@@ -21,13 +22,41 @@ from . import config
 from . import vault_store as vs
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 ATTACH_DIR = vs.WORKSPACE / ".attachments"
 
-# Where the gateway persists images the AGENT shares back (managed outgoing
-# attachments). Each is a JSON record pointing at the original file on disk.
-OUTGOING_RECORDS = config.OPENCLAW_HOME / "media" / "outgoing" / "records"
+# Where the gateway indexes images the AGENT shares back (managed outgoing
+# attachments): a table in its state database, pointing at a file under
+# ~/.openclaw/media. (Older gateways wrote one JSON file per image instead.)
+GATEWAY_STATE_DB = config.OPENCLAW_HOME / "state" / "openclaw.sqlite"
 _ATTACH_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
+
+
+def _outgoing_file(session_key: str, attachment_id: str) -> tuple[Path, str] | None:
+    """(file, content type) for a managed outgoing image, or None. Read-only on
+    the gateway's database; refuses anything outside ~/.openclaw/media."""
+    try:
+        con = sqlite3.connect(GATEWAY_STATE_DB.resolve().as_uri() + "?mode=ro",
+                              uri=True, timeout=2)
+        try:
+            row = con.execute(
+                "SELECT original_media_root, original_media_subdir,"
+                " original_media_id, original_content_type"
+                " FROM managed_outgoing_image_records"
+                " WHERE attachment_id = ? AND session_key = ?",
+                (attachment_id, session_key)).fetchone()
+        finally:
+            con.close()
+        if not row:
+            return None
+        src = Path(row[0], row[1], row[2]).resolve()
+        if not src.is_relative_to((config.OPENCLAW_HOME / "media").resolve()):
+            return None
+        return (src, row[3]) if src.is_file() else None
+    except (sqlite3.Error, OSError, ValueError):
+        log.warning("outgoing image lookup failed for %s", attachment_id, exc_info=True)
+        return None
 
 
 def _media_roots() -> list[Path]:
@@ -65,27 +94,17 @@ async def outgoing_image(session_key: str, attachment_id: str):
     """Serve an image the AGENT shared back to the user.
 
     When the agent emits an image, the gateway saves it as a "managed outgoing
-    attachment" under ~/.openclaw/media/outgoing/ and puts a content block in the
-    final chat event whose `url` is exactly THIS path. The gateway also serves it,
-    but only behind operator HTTP auth the browser can't supply — so the SPA loads
-    it from us (same origin) instead. We resolve the on-disk record and stream the
-    original bytes. `session_key` must match the record (light ownership check);
-    FastAPI hands us the value already URL-decoded (the gateway encodes the ':')."""
-    if not _ATTACH_ID_RE.match(attachment_id):
+    attachment" and puts a content block in the final chat event whose `url` is
+    exactly THIS path. The gateway also serves it, but only behind operator HTTP
+    auth the browser can't supply, so clients load it from us. `session_key`
+    must match the record (light ownership check); FastAPI hands us the value
+    already URL-decoded (the gateway encodes the ':')."""
+    found = (_outgoing_file(session_key, attachment_id)
+             if _ATTACH_ID_RE.match(attachment_id) else None)
+    if not found:
         return JSONResponse({"error": "not found"}, status_code=404)
-    try:
-        record = json.loads((OUTGOING_RECORDS / f"{attachment_id}.json").read_text())
-    except (FileNotFoundError, ValueError, OSError):
-        return JSONResponse({"error": "not found"}, status_code=404)
-    if record.get("sessionKey") != session_key:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    original = record.get("original") or {}
-    src = original.get("path")
-    if not src or not Path(src).is_file():
-        return JSONResponse({"error": "missing media"}, status_code=404)
-    ctype = (original.get("contentType")
-             or mimetypes.guess_type(src)[0] or "application/octet-stream")
-    return FileResponse(src, media_type=ctype)
+    src, ctype = found
+    return FileResponse(str(src), media_type=ctype or "application/octet-stream")
 
 
 @router.get("/api/workspace-media")

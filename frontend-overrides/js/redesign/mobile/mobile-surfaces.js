@@ -21,6 +21,7 @@ import { questionCardHtml } from '../live/question-card.js';
 import { assistantToolbar, userSheet } from './mobile-msg-tools.js';
 import { currentHealth, healthDotColor } from '../live/health.js';
 import { steerComposerHints, steerCaptionHtml } from '../steer-view.js';
+import { parseReplyText, replyChipHtml, replyBarHtml, replyBody, activeReply } from '../live/reply-quote.js';
 import { usageLine, usageTitle } from '../usage-view.js';
 import { changesCardHtml } from '../changes-view.js';
 
@@ -121,8 +122,9 @@ export function mChatMsg(m, s, ghostCtx) {
     const meta = pending ? `<div class="m-msg-user-meta">${ring}${chip}</div>` : '';
     // Mention tokens render as chips here too, so a sent mention reads the
     // same on both surfaces instead of leaking the raw token text.
-    const userTextHtml = renderWithMentionChips(
-      m.text || '', (t) => esc(t).replace(/\n/g, '<br>'));
+    const replied = parseReplyText(m.text || '');
+    const userTextHtml = replyChipHtml(replied, esc) + renderWithMentionChips(
+      replied ? replied.body : (m.text || ''), (t) => esc(t).replace(/\n/g, '<br>'));
     return `<div class="m-msg-user-wrap" data-msg-id="${esc(m.id)}"><div class="m-msg-user">${attachHtml ? `<div class="m-msg-attachments">${attachHtml}</div>` : ''}${userTextHtml}${steerCaptionHtml(m)}</div>${meta}</div>`;
   }
   const streamAttr = m.streaming ? ' data-streaming="1"' : '';
@@ -272,8 +274,9 @@ export function mChat(s) {
     <button class="m-scroll-btm" data-act="scrollChatBottom" title="Jump to latest" style="display:none">${icon('<path d="M12 5v14M19 12l-7 7-7-7"/>', { size: 18, sw: 2 })}</button>
     ${docPillHtml(s, { cls: 'm-doc-pill' })}
     ${when(s.mobileEditingPending, `<div class="m-comp-edit-chip"><span class="m-comp-edit-lbl">Editing message</span><button class="m-comp-edit-cancel" data-act="cancelMobileEdit">Cancel</button></div>`)}
-    ${when(s.live?.chat?.queued, `<div class="m-queued" data-act="queueRecall"><span class="q-ico">⏳</span><span class="q-txt">Queued${s.live?.chat?.queued?.text ? ` · ${esc(s.live.chat.queued.text.slice(0, 50))}` : ' · image'}</span><button class="m-q-x" data-act="queueCancel">✕</button></div>`)}
+    ${when(s.live?.chat?.queued, `<div class="m-queued" data-act="queueRecall"><span class="q-ico">⏳</span><span class="q-txt">Queued${s.live?.chat?.queued?.text ? ` · ${esc(replyBody(s.live.chat.queued.text).slice(0, 50))}` : ' · image'}</span><button class="m-q-x" data-act="queueCancel">✕</button></div>`)}
     ${when(s.pendingAttach && s.pendingAttach.length, `<div class="m-attach-row">${map(s.pendingAttach || [], mAttachChip)}</div>`)}
+    ${replyBarHtml(activeReply(s.live?.chat), esc, 'reply-bar m-reply-to')}
     <div class="bar">
       <label class="m-round-btn bordered" title="Attach photo or file"><input type="file" data-upload multiple style="display:none">${I.plus(16)}</label>
       <div class="ta-wrap">${mGhostComposer}<textarea data-model="draft" data-focus="mdraft" rows="1" placeholder="${s.docAiAskPlaceholder ? esc(s.docAiAskPlaceholder) : 'Message __AGENT_NAME__…'}">

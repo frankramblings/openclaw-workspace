@@ -36,6 +36,7 @@ import './live/jobs.js'; // Live Jobs overlay — self-boots on import
 import { chevPatchPlan } from './chat-activity.js';
 import { enhanceChatEl } from './enhance.js';
 import { apiJson } from './live/api.js';
+import { wireReplySelection } from './live/reply-select.js';
 import { clipErrorMessage, clipResultVerb, syncClipChip } from './clip-core.js';
 
 // ---- state ---------------------------------------------------------------
@@ -1186,6 +1187,15 @@ root.addEventListener('pointerup', (e) => {
   }
   render();
   loadActive();
+});
+
+// Highlight text in a chat message → floating "Reply" pill that quotes just
+// that passage (live/reply-select.js; the action reads the selection itself).
+wireReplySelection({
+  onReply: (msgId) => {
+    const fn = actions.replyToMessage;
+    if (fn) { fn(msgId); render(); }
+  },
 });
 
 // Long-press on a mobile user bubble → open the message action sheet.

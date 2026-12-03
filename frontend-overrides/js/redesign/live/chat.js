@@ -28,6 +28,7 @@ import {
   scrollSnapshot, scrollDecision, pushMru, loadMru, persistMru, cacheThread,
 } from './thread-switch.js';
 import { chatHash } from '../routes.js';
+import { makeReplyTarget, buildReplyText, targetFromText, activeReply } from './reply-quote.js';
 import {
   initStripState, stripReducer, onTurnDone as stripOnTurnDone,
   onUserSend as stripOnUserSend, onSessionSwitch as stripOnSessionSwitch,
@@ -3685,7 +3686,7 @@ export const actions = {
     // user's NEXT, unrelated send even though steering was available for it.
     const forceQueue = !!state._forceQueue;
     state._forceQueue = false;
-    const text = (state.draft || '').trim();
+    const typed = (state.draft || '').trim();
     state.docAiAskPlaceholder = null; // Task 5's Ask action set this; any send (incl. queue/steer) consumes it
     // Uploads still in flight (or dead) gate the send — the old snapshot took
     // whatever had RESOLVED, silently sending without the file that was still
@@ -3695,9 +3696,14 @@ export const actions = {
     if (gate === 'uploading') { toast('Attachment still uploading — send once the chip settles.'); return; }
     if (gate === 'failed') { toast('An attachment failed to upload — remove the red chip (✕) or attach it again.'); return; }
     const attachSnap = sendableAttach(state.pendingAttach);
-    if (!text && !attachSnap.length) return;
+    if (!typed && !attachSnap.length) return;
     const chat = ensureChat(state);
     chat.suggest = null; // sending (or queueing) consumes any ghost suggestion
+    // Reply-to: the quote rides inside the message text (see reply-quote.js),
+    // so queue / steer / normal send all carry it with no extra plumbing.
+    const reply = activeReply(chat);
+    const text = buildReplyText(reply, typed);
+    chat.replyTo = null;
 
     // A turn is already streaming FOR THIS THREAD → either steer it into the
     // running turn (claude-cli, capability available, text-only) or queue this
@@ -3735,7 +3741,8 @@ export const actions = {
         // Fix wave, I1: the document could not be saved, so nothing left the
         // browser. Put the text back exactly as it was; the toast already
         // said why.
-        state.draft = text;
+        state.draft = typed;
+        chat.replyTo = reply;
         runtime.render();
       }
       return;
@@ -3749,7 +3756,8 @@ export const actions = {
     if (ok === 'flush-failed') {
       // Fix wave, I1: the pre-send document save failed or hit a conflict and
       // submitFromComposer already toasted. Restore what the user typed.
-      state.draft = text;
+      state.draft = typed;
+        chat.replyTo = reply;
       state.pendingAttach = attachSnap;
       runtime.render();
       return;
@@ -3758,7 +3766,8 @@ export const actions = {
       // Session create failed (offline first send in a new chat). The old
       // behavior silently swallowed the message — no bubble, no error, text
       // gone. Put the draft back and say why.
-      state.draft = text;
+      state.draft = typed;
+        chat.replyTo = reply;
       state.pendingAttach = attachSnap;
       toast('Couldn’t start the chat — check your connection and try again.');
       runtime.render();
@@ -3785,7 +3794,11 @@ export const actions = {
     if (!taken) return;
     chat.queuedList = rest;
     syncQueuedView(chat);
-    state.draft = taken.text || '';
+    // A queued reply goes back into the composer as typed text + reply bar,
+    // not as raw quote markup.
+    const recalled = targetFromText(taken.text || '');
+    state.draft = recalled.body;
+    chat.replyTo = recalled.target ? { ...recalled.target, sid: chat.activeId || null } : null;
     state.pendingAttach = taken.attachSnap ? [...taken.attachSnap] : [];
     runtime.render();
     const ta = document.querySelector('[data-focus="draft"],[data-focus="mdraft"]');
@@ -4362,6 +4375,45 @@ export const actions = {
     const msg = (chat.thread || []).find((m) => m.id === id);
     if (!msg || !msg.text) return;
     try { await navigator.clipboard.writeText(msg.text); } catch (_) {}
+  },
+
+  // Message toolbar / selection pill: reply to one message. If text inside
+  // that message is highlighted, only the highlighted passage is quoted;
+  // otherwise the whole message (excerpted). Sets chat.replyTo, which the
+  // composer shows as a "Replying to …" bar and send() folds into the text.
+  replyToMessage: (id) => {
+    const state = runtime.state;
+    if (!state || !id) return;
+    const chat = ensureChat(state);
+    const msg = (chat.thread || []).find((m) => m.id === id);
+    if (!msg || !String(msg.text || '').trim()) return;
+    let selected = '';
+    try {
+      const sel = typeof window !== 'undefined' && window.getSelection ? window.getSelection() : null;
+      if (sel && !sel.isCollapsed && sel.rangeCount) {
+        const host = (n) => { const el = n && (n.nodeType === 1 ? n : n.parentElement); return el && el.closest ? el.closest('[data-msg-id]') : null; };
+        const a = host(sel.anchorNode);
+        const f = host(sel.focusNode);
+        if (a && a === f && a.getAttribute('data-msg-id') === id) selected = sel.toString();
+        if (selected) sel.removeAllRanges();
+      }
+    } catch (_) { selected = ''; }
+    const target = makeReplyTarget(msg, selected, '__AGENT_NAME__');
+    if (!target) return;
+    chat.replyTo = { ...target, sid: chat.activeId || null };
+    chat.mobileSheetMsgId = null;
+    runtime.render();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        const ta = document.querySelector('[data-focus="draft"],[data-focus="mdraft"]');
+        if (ta) ta.focus();
+      });
+    }
+  },
+  cancelReply: () => {
+    const state = runtime.state;
+    if (!state) return;
+    ensureChat(state).replyTo = null;
   },
 
   // Message toolbar: read this assistant reply aloud in Gary's voice. Synth runs

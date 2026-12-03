@@ -6,6 +6,7 @@
 
 import { I, fortress } from '../icons.js';
 import { esc } from '../dom.js';
+import { replyBody } from '../live/reply-quote.js';
 
 // Speak button markup shared by the mobile toolbar + sheet (3 states).
 function speakBtn(m, s, cls, size) {
@@ -32,6 +33,7 @@ export function assistantToolbar(m, s) {
   if (!hasText || m.streaming || m.error) return '';
   const open = s?.live?.chat?.msgMenuOpen === m.id;
   return `<div class="m-msg-toolbar" data-msg-id="${esc(m.id)}">`
+    + `<button class="m-msg-tool" data-act="replyToMessage" data-arg="${esc(m.id)}" aria-label="Reply">${I.reply(17)}</button>`
     + speakBtn(m, s, 'm-msg-tool', 17)
     + `<button class="m-msg-tool" data-act="copyMessage" data-arg="${esc(m.id)}" aria-label="Copy">${I.copy(17)}</button>`
     + `<button class="m-msg-tool" data-act="branchFromMessage" data-arg="${esc(m.id)}" aria-label="Branch">${I.branch(17)}</button>`
@@ -44,7 +46,7 @@ export function assistantToolbar(m, s) {
 
 export function userSheet(m, s) {
   if (s?.live?.chat?.mobileSheetMsgId !== m.id) return '';
-  const preview = esc(String(m.text || '').slice(0, 240));
+  const preview = esc(replyBody(m.text).slice(0, 240));
   const row = (act, label, iconHtml) =>
     `<button class="m-msg-sheet-row" data-act="${act}" data-arg="${esc(m.id)}" data-close-sheet="1">`
     + `<span class="m-msg-sheet-ic">${iconHtml}</span><span class="m-msg-sheet-lbl">${label}</span>`
@@ -52,6 +54,7 @@ export function userSheet(m, s) {
   return `<div class="m-msg-sheet-backdrop" data-act="closeMobileMsgSheet"></div>`
     + `<div class="m-msg-sheet" role="dialog" aria-modal="true">`
       + `<div class="m-msg-sheet-preview">${preview}</div>`
+      + row('replyToMessage', 'Reply', I.reply(19))
       + row('copyMessage', 'Copy', I.copy(19))
       + row('branchFromMessage', 'Branch from here', I.branch(19))
       + row('downloadMessage', 'Copy as Markdown', I.download(19))

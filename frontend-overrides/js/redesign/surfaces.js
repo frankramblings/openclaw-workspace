@@ -23,6 +23,7 @@ import { providerLogo, providerGlyph } from './provider-logo.js';
 import { renderChatStrip } from './chat-strip.js';
 import { renderSwitcher } from './switcher.js';
 import { steerComposerHints, steerCaptionHtml } from './steer-view.js';
+import { parseReplyText, replyChipHtml, replyBarHtml, replyBody, activeReply } from './live/reply-quote.js';
 import { moveMenuHtml, projectName, parentTitle } from './project-menu.js';
 import { dedupeGroups, sectionKey, isSectionCollapsed } from './thread-groups.js';
 import { usageLine, usageTitle, sessionTotalsLine } from './usage-view.js';
@@ -347,6 +348,7 @@ function msgTools(m, openId, ctx) {
     }
   }
   return `<div class="msg-tools">`
+    + `<button class="msg-tool" data-act="replyToMessage" data-arg="${esc(m.id)}" title="Reply (select text first to quote just that part)" aria-label="Reply">${I.reply(15)}</button>`
     + speak
     + `<button class="msg-tool" data-act="copyMessage" data-arg="${esc(m.id)}" title="Copy message" aria-label="Copy message">${I.copy(15)}</button>`
     + `<button class="msg-tool" data-act="branchFromMessage" data-arg="${esc(m.id)}" title="Branch conversation here" aria-label="Branch here">${I.branch(15)}</button>`
@@ -438,7 +440,12 @@ export function chatMsg(m, s, ghostCtx) {
     // Mention tokens in a sent user message render as chips, never as the
     // markdown renderer's dead link (safeUrl rejects the note:/doc: scheme, so
     // the token used to show as an anchor that opens a blank tab).
-    const userParas = hasText ? renderWithMentionChips(m.text, renderMarkdown) : '';
+    // A reply carries its quote as a leading blockquote (reply-quote.js):
+    // show that as a compact chip, then the user's own words.
+    const replied = hasText ? parseReplyText(m.text) : null;
+    const userParas = hasText
+      ? replyChipHtml(replied, esc) + (replied && !replied.body.trim() ? '' : renderWithMentionChips(replied ? replied.body : m.text, renderMarkdown))
+      : '';
     let pendingRing = '';
     if (m._optimistic && m._deadline) {
       const remaining = Math.max(0, m._deadline - Date.now());
@@ -685,7 +692,8 @@ export function chatSurface(s, parts) {
     ${when(s.modelMenuOpen, modelPopover(s))}
     ${docPillHtml(s, { cls: 'oc-doc-pill', role: true, title: true })}
     <div class="composer${slashOpen ? ' slash' : ''}">
-      ${when(s.live?.chat?.queued, `<div class="queued-msg" data-act="queueRecall" title="Click to edit"><span class="q-ico">⏳</span><span class="q-txt">Queued — sends when the reply finishes${s.live?.chat?.queued?.text ? ` · ${esc(s.live.chat.queued.text.slice(0, 90))}` : ' · (image)'}</span><button class="q-x ocbtn" data-act="queueCancel" title="Cancel">✕</button></div>`)}
+      ${replyBarHtml(activeReply(s.live?.chat), esc)}
+      ${when(s.live?.chat?.queued, `<div class="queued-msg" data-act="queueRecall" title="Click to edit"><span class="q-ico">⏳</span><span class="q-txt">Queued — sends when the reply finishes${s.live?.chat?.queued?.text ? ` · ${esc(replyBody(s.live.chat.queued.text).slice(0, 90))}` : ' · (image)'}</span><button class="q-x ocbtn" data-act="queueCancel" title="Cancel">✕</button></div>`)}
       ${ghost}
       <textarea data-model="draft" data-focus="draft" rows="1" placeholder="${s.docAiAskPlaceholder ? esc(s.docAiAskPlaceholder) : 'Message __AGENT_NAME__…   ( type / for commands )'}">
 ${esc(d)}</textarea>

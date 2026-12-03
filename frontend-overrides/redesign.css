@@ -1463,3 +1463,18 @@ html.shell-desktop .oc-app{box-sizing:border-box;padding-top:env(safe-area-inset
 .appr-hist-title{color:var(--fg);font-weight:500}
 .appr-hist-meta{color:var(--faint);font-size:12.5px;flex:1 1 100%}
 .appr-hist-empty{font-size:13px;color:var(--faint);padding:8px 0}
+
+/* ---- Reply to a message / to selected text (live/reply-quote.js) ---- */
+.reply-bar{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:6px 8px 6px 11px;background:color-mix(in srgb,var(--teal) 10%,var(--panel));border:1px solid color-mix(in srgb,var(--teal) 30%,transparent);border-left:3px solid var(--teal);border-radius:10px;font-size:13.5px;color:var(--mut);min-width:0}
+.reply-bar-who{flex:none;color:var(--fg);font-weight:600;white-space:nowrap}
+.reply-bar-q{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reply-bar-x{flex:none;width:22px;height:22px;border-radius:50%;border:none;background:transparent;color:var(--mut);cursor:pointer;font-size:14px;line-height:1}
+.reply-bar-x:hover{background:color-mix(in srgb,var(--fg) 10%,transparent);color:var(--fg)}
+.composer:has(.reply-bar) .ghost-suggest{display:none}
+.reply-chip{display:flex;flex-direction:column;gap:2px;margin:0 0 7px;padding:5px 10px;border-left:3px solid var(--teal);border-radius:6px;background:color-mix(in srgb,var(--fg) 6%,transparent);font-size:.86em;line-height:1.4;text-align:left;max-width:100%}
+.reply-chip-who{color:var(--mut);font-weight:600;font-size:.92em}
+.reply-chip-q{color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.reply-sel-pill{position:fixed;z-index:9000;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:17px;border:1px solid color-mix(in srgb,var(--teal) 45%,transparent);background:var(--panel,#1e2025);color:var(--fg);font:600 13px/1 inherit;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.45);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.reply-sel-pill:hover{background:color-mix(in srgb,var(--teal) 16%,var(--panel,#1e2025))}
+.reply-bar.m-reply-to{margin:0 0 8px;border-radius:12px;font-size:12.5px}
+.reply-bar.m-reply-to .reply-bar-x{width:32px;height:32px;font-size:15px}

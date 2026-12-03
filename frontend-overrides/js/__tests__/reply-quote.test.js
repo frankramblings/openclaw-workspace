@@ -144,3 +144,9 @@ test('pillPosition stays on screen and flips above near the bottom edge', () => 
   assert.ok(p2.top < 770 && p2.left <= 1000 - 84 - 8);
   assert.ok(pillPosition({ right: 5, bottom: 100, top: 80 }, 400, 800).left >= 8);
 });
+
+test('previews are plain text; the quote itself keeps its markdown', () => {
+  const t = makeReplyTarget({ id: 'a5', role: 'assistant', text: '## Status\n- **Room is up**: see [the page](http://x.test/a) and `run`' }, '', 'Gary');
+  assert.strictEqual(replyPreview(t.quote), 'Status Room is up: see the page and run');
+  assert.ok(buildReplyText(t, 'ok').includes('> - **Room is up**: see [the page](http://x.test/a) and `run`'));
+});

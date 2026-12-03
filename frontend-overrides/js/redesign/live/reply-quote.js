@@ -19,7 +19,13 @@ const KIND_LABEL = { selection: ' (selected text)', excerpt: ' (excerpt)' };
 
 // One-line preview for the composer bar / bubble chip.
 export function replyPreview(quote, max = 140) {
-  const flat = String(quote || '').replace(/\s+/g, ' ').trim();
+  // Previews are plain text: drop the markdown markup a whole-message quote
+  // carries (the full quote sent to the agent keeps it).
+  const flat = String(quote || '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|~~|`)/g, '')
+    .replace(/^\s{0,3}(#{1,6}|[-*+]|>)\s+/gm, '')
+    .replace(/\s+/g, ' ').trim();
   return flat.length > max ? flat.slice(0, max - 1).trimEnd() + '…' : flat;
 }
 
